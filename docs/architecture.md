@@ -1842,7 +1842,7 @@ GOATGAN_BLESS=1 cargo test -p goatgan-server --test packaging
 
 **Windows 설치 프로그램** (`crates/goatgan-setup`)
 
-* `goatgan-<버전>-windows-x86_64-setup.exe`는 MSI를 담은 GUI(egui, Direct3D)예요. 한국어와 영어이고 Windows 표시 언어를 따라요.
+* `goatgan-<버전>-windows-x86_64-setup.exe`는 MSI를 담은 GUI(egui)예요. 화면은 CPU로 그려서(winit, softbuffer) 그래픽 장치가 없는 원격 데스크톱이나 VM에서도 떠요. 한국어와 영어이고 Windows 표시 언어를 따라요.
 * 새 설치는 서버 설정 → 저장소와 업데이트 → 확인 순서로 묻고, 포트 사용 중, URL 형식, 폴더 경로를 화면에서 검사해요.
 * 설정 파일이 있으면 묻지 않고 설치해요. 같은 버전이 설치되어 있으면 설정 유지와 다시 설정 중에서 골라요.
   더 새 버전이 있으면 설치하지 않아요.
