@@ -4,11 +4,12 @@ use std::path::{Component, Path, Prefix};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
-use eframe::egui::{self, vec2, Color32, FontFamily, RichText, Ui};
+use egui::{vec2, Color32, FontFamily, RichText, Ui};
 use goatgan_settings::{check_base_url, check_listen, Settings};
 
 use crate::install::{self, Action, Found, Outcome, Stage, VERSION};
 use crate::text::{Text, EN, KO};
+use crate::window;
 
 const NAVY: Color32 = Color32::from_rgb(27, 29, 46);
 const ORANGE: Color32 = Color32::from_rgb(232, 110, 40);
@@ -249,9 +250,9 @@ fn plain(ui: &mut Ui, label: &str) -> bool {
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        fonts(&cc.egui_ctx);
-        style(&cc.egui_ctx);
+    fn new(ctx: &egui::Context) -> Self {
+        fonts(ctx);
+        style(ctx);
         let found = install::found();
         let current = std::fs::read_to_string(install::config_dir().join("goatgan.yaml"))
             .ok()
@@ -279,15 +280,11 @@ impl App {
             port_busy: Default::default(),
             result: None,
             hero: texture(
-                &cc.egui_ctx,
+                ctx,
                 "hero",
                 include_bytes!("../../goatgan-server/console/brand/login-hero.webp"),
             ),
-            face: texture(
-                &cc.egui_ctx,
-                "face",
-                FACE,
-            ),
+            face: texture(ctx, "face", FACE),
             #[cfg(debug_assertions)]
             shot: std::env::var("GOATGAN_SETUP_SHOT").ok().map(|p| (p, 0)),
         };
@@ -769,8 +766,8 @@ impl App {
     }
 }
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+impl App {
+    fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         if let Some(result) = self.result.as_ref().and_then(|r| r.try_recv().ok()) {
             self.result = None;
@@ -869,7 +866,7 @@ impl App {
     }
 }
 
-pub fn run() -> eframe::Result {
+pub fn run() -> Result<(), String> {
     let face = image::load_from_memory(FACE)
         .expect("built-in image")
         .to_rgba8();
@@ -878,23 +875,13 @@ pub fn run() -> eframe::Result {
         height: face.height(),
         rgba: face.into_raw(),
     };
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([800.0, 508.0])
-            .with_icon(icon)
-            .with_resizable(false)
-            .with_maximize_button(false),
-        centered: true,
-        ..Default::default()
-    };
-    eframe::run_native(
-        "Goatgan Repo Setup",
-        options,
-        Box::new(|cc| {
-            let app = App::new(cc);
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Title(app.t.title.into()));
-            Ok(Box::new(app))
-        }),
-    )
+    let ctx = egui::Context::default();
+    let mut app = App::new(&ctx);
+    let viewport = egui::ViewportBuilder::default()
+        .with_title(app.t.title)
+        .with_inner_size([800.0, 508.0])
+        .with_icon(icon)
+        .with_resizable(false)
+        .with_maximize_button(false);
+    window::run(ctx, viewport, |ui| app.ui(ui))
 }
