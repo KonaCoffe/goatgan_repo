@@ -481,6 +481,8 @@ pub struct RepoSettings {
     pub cleanup: Option<CleanupPolicy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub docker: Option<DockerSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub npm: Option<NpmSettings>,
     /// The repository's introduction in Markdown, shown on its browse page
     /// (`/browse/`). Raw HTML in it is shown as text.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -498,6 +500,35 @@ pub struct DockerSettings {
     /// repository at the registry root: `docker pull docker.example.com/app:1`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub domain: String,
+}
+
+const MAX_BACKDATE: Duration = Duration::from_secs(87600 * 3600);
+
+/// Settings of a hosted npm repository (`settings.npm`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, utoipa::ToSchema)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct NpmSettings {
+    /// Package documents are served with every publish time this much earlier
+    /// (`24h`). The stored documents keep the real times. Clients that hold
+    /// back new releases (pnpm `minimumReleaseAge`) then accept packages
+    /// imported moments ago. Empty = off.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub backdate: String,
+}
+
+impl NpmSettings {
+    /// `backdate` (`None` = off).
+    pub fn backdate(&self) -> Result<Option<Duration>, String> {
+        let t = self.backdate.trim();
+        if t.is_empty() {
+            return Ok(None);
+        }
+        let d = goatgan_rules::parse_duration(t).map_err(|e| format!("npm.backdate: {e}"))?;
+        if d > MAX_BACKDATE {
+            return Err(format!("npm.backdate {t:?} is longer than 87600h (ten years)"));
+        }
+        Ok(Some(d).filter(|d| !d.is_zero()))
+    }
 }
 
 fn is_zero(n: &u32) -> bool {

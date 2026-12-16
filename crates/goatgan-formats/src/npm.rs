@@ -26,6 +26,7 @@ use sha1::Sha1;
 use sha2::{Digest, Sha512};
 
 use crate::{project, Coordinates, Format, RepoAccess, Request, Response};
+pub use packument::backdate;
 use packument::{get_obj, obj, sorted_versions, Doc};
 use scan::Span;
 

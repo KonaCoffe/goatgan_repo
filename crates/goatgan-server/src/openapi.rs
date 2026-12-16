@@ -346,6 +346,8 @@ pub struct RepoSettingsView {
     pub cleanup: Option<crate::config::CleanupPolicy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub docker: Option<crate::config::DockerSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub npm: Option<crate::config::NpmSettings>,
     /// The introduction in Markdown (`settings.page`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,

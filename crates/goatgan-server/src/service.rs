@@ -462,7 +462,8 @@ impl Service {
             match r.kind {
                 RepoKind::Hosted => {
                     let s = self.hosted_get(&r, &p).await?;
-                    self.pruned(&r, &p, s).await
+                    let s = self.pruned(&r, &p, s).await?;
+                    self.backdated(&r, &p, s).await
                 }
                 // An earlier hosted member of the group holds this package.
                 RepoKind::Proxy if private => Err(Error::NotFound),

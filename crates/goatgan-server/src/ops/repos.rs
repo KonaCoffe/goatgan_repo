@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{bad, conflict, not_found, OpResult};
-use crate::config::{DockerSettings, RepoKind, RepoSettings, DEFAULT_STORAGE};
+use crate::config::{DockerSettings, NpmSettings, RepoKind, RepoSettings, DEFAULT_STORAGE};
 use crate::console::views;
 use crate::events::Topic;
 use crate::service::{valid_path, Repo, Service};
@@ -432,6 +432,7 @@ fn normalize(
         crate::service::cleanup_check(kind, c).map_err(|e| bad(format!("cleanup: {e}")))?;
     }
     s.docker = docker_settings(svc, name, format, s.docker.take())?;
+    s.npm = npm_settings(format, kind, s.npm.take())?;
     if s.page.len() > crate::config::MAX_PAGE {
         return Err(bad(format!(
             "settings.page is longer than {} KiB",
@@ -506,6 +507,26 @@ fn docker_settings(
         )));
     }
     Ok(Some(d))
+}
+
+/// Checks `settings.npm`: hosted npm repositories only. A block that turns
+/// nothing on is dropped.
+fn npm_settings(
+    format: &str,
+    kind: RepoKind,
+    n: Option<NpmSettings>,
+) -> OpResult<Option<NpmSettings>> {
+    let Some(mut n) = n else {
+        return Ok(None);
+    };
+    if format != "npm" || kind != RepoKind::Hosted {
+        return Err(bad("settings.npm is only for hosted npm repositories"));
+    }
+    n.backdate = n.backdate.trim().to_string();
+    match n.backdate().map_err(bad)? {
+        Some(_) => Ok(Some(n)),
+        None => Ok(None),
+    }
 }
 
 #[cfg(test)]
