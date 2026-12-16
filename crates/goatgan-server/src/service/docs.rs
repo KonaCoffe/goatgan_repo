@@ -1,5 +1,6 @@
 //! Documents derived from stored ones: pruned to the files this repository
-//! holds, rewritten for the request address, merged across group members.
+//! holds, backdated (npm), rewritten for the request address, merged across
+//! group members.
 //! Building them parses the whole document (an npm packument can be over
 //! 10 MB), so results are kept in a byte-bounded LRU keyed by the content
 //! hashes they came from. A key can never go stale: new content makes a new
@@ -229,6 +230,41 @@ impl Service {
             }
         };
         self.docs.put(key, doc.clone());
+        Ok(shell.with(doc))
+    }
+
+    /// Serves npm package documents with their times `settings.npm.backdate`
+    /// earlier. Groups merge what their hosted members served, so they see
+    /// the same times. The stored document is not changed.
+    pub(super) async fn backdated(&self, r: &Repo, p: &str, served: Served) -> Result<Served> {
+        let by = r.settings.npm.as_ref().and_then(|n| n.backdate().ok().flatten());
+        let Some(by) = by.filter(|_| r.format.name() == "npm" && r.format.describes(p)) else {
+            return Ok(served);
+        };
+        let key = served
+            .sha256
+            .as_ref()
+            .map(|sha| format!("backdate|{}|{sha}", by.as_millis()));
+        if let Some(doc) = key.as_deref().and_then(|k| self.docs.get(k)) {
+            return Ok(served.replaced(doc));
+        }
+        let (shell, data) = served.take().await?;
+        let (data, out) = tokio::task::spawn_blocking(move || {
+            let out = goatgan_formats::npm::backdate(&data, by);
+            (data, out)
+        })
+        .await
+        .map_err(anyhow::Error::from)?;
+        let doc = match out {
+            Ok(out) => Doc::new(out),
+            Err(e) => {
+                tracing::warn!(repo = %r.name, path = p, err = %e, "backdating failed, serving stored times");
+                return Ok(shell.with(Doc::new(data)));
+            }
+        };
+        if let Some(key) = key {
+            self.docs.put(key, doc.clone());
+        }
         Ok(shell.with(doc))
     }
 

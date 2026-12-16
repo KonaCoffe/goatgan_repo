@@ -919,6 +919,9 @@ function currentSettings(r) {
   if (s.ruleOverrides) o.ruleOverrides = s.ruleOverrides;
   if (r.kind === "proxy") o.proxy = { url: s.proxy.url, username: s.proxy.username || "", password: "" };
   if (r.kind === "group") o.group = { members: s.group.members };
+  if (s.docker) o.docker = s.docker;
+  if (s.npm) o.npm = s.npm;
+  if (s.page) o.page = s.page;
   return o;
 }
 /* 주기 실행이 있는 정책은 저장하자마자 돌 수 있어요(한 번도 안 돌았거나 간격이 지났으면 바로, architecture.md 10.1).
@@ -997,6 +1000,7 @@ function repoSettings(r) {
         el("button", { type: "button", class: "btn ghost", "aria-label": tr("{name} 빼기", { name: m }), onclick: () => { S.draft[k + "members"] = members.filter((x) => x !== m); renderSide(); } }, tr("빼기"))))),
       cands.length ? el("div", { class: "inline" }, cands.map((c) => el("button", { type: "button", class: "btn", onclick: () => { S.draft[k + "members"] = members.concat(c.name); renderSide(); } }, icon("plus"), c.name))) : null));
   }
+  if (r.kind === "hosted" && r.format === "npm") parts.push(field(tr("배포 시각 앞당기기"), input(k + "backdate", { spellcheck: "false", placeholder: "24h" }, s.npm?.backdate || ""), tr("패키지 문서의 배포 시각을 이만큼 이르게 보여 줘요. 막 반입한 패키지도 pnpm minimumReleaseAge에 막히지 않아요. 저장된 시각은 그대로예요. 비우면 꺼요.")));
   parts.push(field(tr("공개 범위"), select(k + "vis", VISIBILITY, visibilityOf(s)), tr(VIS_HINT)));
   if (r.kind === "hosted" && r.format === "maven2") parts.push(checkbox(k + "redeploy", tr("같은 릴리스 버전을 다시 올릴 수 있게 하기"), s.ruleOverrides?.release?.write?.redeploy === "allow"));
   const ro = { ...(s.ruleOverrides || {}) }; if (ro.release?.write?.redeploy) { delete ro.release; }
@@ -1047,7 +1051,8 @@ async function saveRepo(btn, r, k) {
   if (Object.keys(ro).length) s.ruleOverrides = ro;
   if (r.kind === "proxy") s.proxy = { url: (S.draft[k + "url"] ?? r.settings.proxy.url).trim(), username: (S.draft[k + "user"] ?? r.settings.proxy.username ?? "").trim(), password: S.draft[k + "pw"] || "" };
   if (r.kind === "group") s.group = { members: S.draft[k + "members"] ?? r.settings.group.members };
-  // repo.update는 설정을 통째로 바꿔요. 이 탭에 없는 설정(정리 정책, Docker 도메인, 소개 페이지)은 그대로 보내요.
+  if (r.kind === "hosted" && r.format === "npm") { const b = (S.draft[k + "backdate"] ?? r.settings.npm?.backdate ?? "").trim(); if (b) s.npm = { backdate: b }; }
+  // repo.update는 설정을 통째로 바꿔요. 이 탭에 없는 설정(정리 정책, Docker 도메인, 소개 페이지)은 그대로 보내요. npm 배포 시각 앞당기기는 이 탭에서 정해요.
   if (r.settings.cleanup) s.cleanup = r.settings.cleanup;
   if (r.settings.docker) s.docker = r.settings.docker;
   if (r.settings.page) s.page = r.settings.page;

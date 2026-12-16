@@ -158,6 +158,28 @@ pub fn prune(data: &[u8], present: &HashSet<String>) -> anyhow::Result<Option<Ve
     Ok(Some(serde_json::to_vec(&d)?))
 }
 
+/// Moves every time in `time` (versions, `created`, `modified`) `by`
+/// earlier. Values that are not RFC 3339 times stay as they are.
+pub fn backdate(data: &[u8], by: std::time::Duration) -> anyhow::Result<Vec<u8>> {
+    let mut d: Doc = serde_json::from_slice(data)?;
+    let by = chrono::Duration::from_std(by)?;
+    if let Some(Value::Object(times)) = d.get_mut("time") {
+        for v in times.values_mut() {
+            let Some(moved) = v
+                .as_str()
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                .and_then(|t| t.with_timezone(&chrono::Utc).checked_sub_signed(by))
+            else {
+                continue;
+            };
+            *v = moved
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                .into();
+        }
+    }
+    Ok(serde_json::to_vec(&d)?)
+}
+
 /// Points every `dist.tarball` at this server.
 pub fn rewrite_tarballs(data: &[u8], repo_name: &str, base_url: &str) -> anyhow::Result<Vec<u8>> {
     let mut d: Doc = serde_json::from_slice(data)?;
@@ -285,6 +307,27 @@ mod tests {
         assert_eq!(m["versions"], json!({}));
         assert_eq!(m["dist-tags"], json!({}));
         assert!(prune(b"not json", &all).is_err());
+    }
+
+    #[test]
+    fn backdates_times() {
+        let doc = json!({
+            "name": "p",
+            "time": {
+                "created": "2026-12-16T02:15:11.527Z",
+                "1.0.0": "2026-12-16T02:15:11.527+09:00",
+                "unpublished": {"time": "2026-12-16T02:15:11.527Z"},
+                "odd": "not a time",
+            },
+        });
+        let day = std::time::Duration::from_secs(86400);
+        let out = backdate(&serde_json::to_vec(&doc).unwrap(), day).unwrap();
+        let m: Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(m["time"]["created"], "2026-12-15T02:15:11.527Z");
+        assert_eq!(m["time"]["1.0.0"], "2026-12-14T17:15:11.527Z");
+        assert_eq!(m["time"]["unpublished"], doc["time"]["unpublished"]);
+        assert_eq!(m["time"]["odd"], "not a time");
+        assert!(backdate(b"not json", day).is_err());
     }
 
     #[test]
