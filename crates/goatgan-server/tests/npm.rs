@@ -669,6 +669,81 @@ async fn group_merges_hosted_and_proxy() {
     e.want("GET", nested, e.admin(), "", 404).await;
 }
 
+impl Env {
+    async fn put_settings(&self, repo: &str, settings: Value) -> (StatusCode, String) {
+        let resp = self
+            .send(
+                "PUT",
+                &format!("/api/admin/repos/{repo}"),
+                &[
+                    ("authorization", &self.admin),
+                    ("content-type", "application/json"),
+                ],
+                settings.to_string(),
+            )
+            .await;
+        let status = resp.status();
+        let body = resp.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8_lossy(&body).into_owned())
+    }
+}
+
+fn hours_before(t: &Value, hours: i64) -> String {
+    let t = chrono::DateTime::parse_from_rfc3339(t.as_str().unwrap()).unwrap();
+    (t - chrono::Duration::hours(hours)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+#[tokio::test]
+async fn backdated_publish_times_change_at_runtime() {
+    let e = setup().await;
+    let doc = publish_doc("fresh-lib", "1.0.0", b"ONE", latest("1.0.0"));
+    e.want("PUT", "/repository/npm-hosted/fresh-lib", e.admin(), &doc, 201)
+        .await;
+    let hosted = "/repository/npm-hosted/fresh-lib";
+    let group = "/repository/npm-public/fresh-lib";
+    let real = e.json(hosted, e.admin()).await["time"].clone();
+
+    let (st, body) = e
+        .put_settings("npm-hosted", json!({ "npm": { "backdate": "24h" } }))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let rest = e.json("/api/admin/repos/npm-hosted", e.admin()).await;
+    assert_eq!(rest["settings"]["npm"]["backdate"], "24h");
+    for uri in [hosted, group] {
+        let t = &e.json(uri, e.admin()).await["time"];
+        for k in ["1.0.0", "created", "modified"] {
+            assert_eq!(t[k], hours_before(&real[k], 24), "{uri} time.{k}");
+        }
+    }
+
+    // A publish while backdating builds on the stored, real times.
+    let doc = publish_doc("fresh-lib", "1.1.0", b"TWO", latest("1.1.0"));
+    e.want("PUT", hosted, e.admin(), &doc, 201).await;
+    let shown = e.json(hosted, e.admin()).await["time"].clone();
+    assert_eq!(shown["1.0.0"], hours_before(&real["1.0.0"], 24));
+
+    let (st, body) = e
+        .put_settings("npm-hosted", json!({ "npm": { "backdate": "" } }))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let rest = e.json("/api/admin/repos/npm-hosted", e.admin()).await;
+    assert!(rest["settings"].get("npm").is_none(), "{rest}");
+    let t = &e.json(hosted, e.admin()).await["time"];
+    assert_eq!(t["1.0.0"], real["1.0.0"]);
+    assert_eq!(t["1.1.0"], hours_before(&shown["1.1.0"], -24));
+
+    for (repo, settings) in [
+        ("npm-hosted", json!({ "npm": { "backdate": "1 day" } })),
+        ("npm-hosted", json!({ "npm": { "backdate": "87601h" } })),
+        ("npm-hosted", json!({ "npm": { "after": "24h" } })),
+        ("npmjs", json!({ "proxy": { "url": e.up.url }, "npm": { "backdate": "24h" } })),
+        ("npm-public", json!({ "group": { "members": ["npm-hosted"] }, "npm": { "backdate": "24h" } })),
+    ] {
+        let (st, body) = e.put_settings(repo, settings.clone()).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{repo} {settings}: {body}");
+    }
+}
+
 fn two_version_doc(name: &str, good: &str, bad: &str) -> String {
     json!({
         "_id": name, "name": name, "dist-tags": {"latest": "1.0.0"},

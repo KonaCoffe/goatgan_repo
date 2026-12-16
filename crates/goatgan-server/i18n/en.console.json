@@ -513,6 +513,8 @@
     "원격 계정": "Remote username",
     "원격이 로그인을 요구할 때만": "Only if the remote requires sign-in",
     "바꿀 때만 입력": "Only to change it",
+    "배포 시각 앞당기기": "Backdate publish times",
+    "패키지 문서의 배포 시각을 이만큼 이르게 보여 줘요. 막 반입한 패키지도 pnpm minimumReleaseAge에 막히지 않아요. 저장된 시각은 그대로예요. 비우면 꺼요.": "Package documents show publish times this much earlier, so pnpm minimumReleaseAge accepts packages imported moments ago. Stored times stay as they are. Leave empty to turn it off.",
     "위에서부터 차례로 찾고, 메타데이터는 모두 합쳐요.": "Searched top to bottom; metadata from all members is merged.",
     "{name} 위로": "Move {name} up",
     "위로": "Up",

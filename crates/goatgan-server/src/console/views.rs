@@ -58,6 +58,9 @@ pub(crate) fn settings(r: &Repo) -> Value {
     if let Some(d) = &s.docker {
         v["docker"] = json!(d);
     }
+    if let Some(n) = &s.npm {
+        v["npm"] = json!(n);
+    }
     if !s.page.is_empty() {
         v["page"] = json!(s.page);
     }
