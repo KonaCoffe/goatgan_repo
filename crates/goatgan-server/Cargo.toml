@@ -107,6 +107,7 @@ assets = [
     ["../../packaging/linux/goatgan-update.path", "usr/lib/systemd/system/", "644"],
     ["../../packaging/linux/goatgan-update.service", "usr/lib/systemd/system/", "644"],
     ["../../README.md", "usr/share/doc/goatgan/README.md", "644"],
+    ["../../README.en.md", "usr/share/doc/goatgan/README.en.md", "644"],
 ]
 # No files under /etc: postinst copies the config there once (not a conffile).
 
@@ -127,6 +128,7 @@ assets = [
     { source = "../../packaging/linux/goatgan-update.service", dest = "/usr/lib/systemd/system/goatgan-update.service", mode = "644" },
     { source = "../../packaging/linux/goatgan.yaml", dest = "/etc/goatgan/goatgan.yaml", mode = "600", user = "root", group = "root", config = "noreplace" },
     { source = "../../README.md", dest = "/usr/share/doc/goatgan/README.md", mode = "644", doc = true },
+    { source = "../../README.en.md", dest = "/usr/share/doc/goatgan/README.en.md", mode = "644", doc = true },
 ]
 post_install_script = "../../packaging/rpm/post-install.sh"
 pre_uninstall_script = "../../packaging/rpm/pre-uninstall.sh"

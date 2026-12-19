@@ -118,7 +118,7 @@ jobs:
           dpkg-deb --info dist/*.deb
           dir="goatgan-$V-linux-x86_64"
           mkdir "$dir"
-          cp target/release/goatgan README.md LICENSE "$dir/"
+          cp target/release/goatgan README.md README.en.md LICENSE "$dir/"
           cp configs/goatgan.example.yaml "$dir/goatgan.yaml"
           tar -czf "dist/$dir.tar.gz" "$dir"
           ls -l dist
@@ -182,7 +182,7 @@ jobs:
           Copy-Item target\release\goatgan-setup.exe "dist\goatgan-$env:V-windows-x86_64-setup.exe"
           $dir = "goatgan-$env:V-windows-x86_64"
           New-Item -ItemType Directory $dir | Out-Null
-          Copy-Item target\release\goatgan.exe, README.md, LICENSE $dir
+          Copy-Item target\release\goatgan.exe, README.md, README.en.md, LICENSE $dir
           Copy-Item configs\goatgan.example.yaml "$dir\goatgan.yaml"
           Compress-Archive $dir "dist\$dir.zip"
           Get-ChildItem dist
@@ -221,7 +221,7 @@ jobs:
           mkdir dist
           dir="goatgan-$V-macos-universal"
           mkdir "$dir"
-          cp target/universal/goatgan README.md LICENSE "$dir/"
+          cp target/universal/goatgan README.md README.en.md LICENSE "$dir/"
           cp configs/goatgan.example.yaml "$dir/goatgan.yaml"
           tar -czf "dist/$dir.tar.gz" "$dir"
           ls -l dist
