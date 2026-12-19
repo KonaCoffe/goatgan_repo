@@ -1,17 +1,18 @@
-# Security Policy
+# 보안 정책
 
-## Supported versions
+한국어 · [English](SECURITY.en.md)
 
-Goatgan Repo is in beta. Security fixes go into the latest release and `main`.
+## 지원 버전
 
-## Reporting a vulnerability
+Goatgan Repo는 베타예요. 보안 수정은 최신 릴리스와 `main`에 들어가요.
 
-Please **do not** open a public issue. Use GitHub's
-[private vulnerability reporting](https://github.com/KonnaCoffe/goatgan_repo/security/advisories/new) instead, with:
+## 취약점 알리기
 
-- the affected version or commit,
-- steps to reproduce, and
-- the impact you expect (for example, which permission check is bypassed).
+공개 이슈는 **열지 마세요**. 대신 GitHub의
+[비공개 취약점 제보](https://github.com/KonnaCoffe/goatgan_repo/security/advisories/new)로 아래 내용을 알려 주세요.
 
-You should get a first answer within a week. Once a fix is released we will credit you in the advisory,
-unless you prefer to stay anonymous.
+- 영향을 받는 버전이나 커밋
+- 재현 방법
+- 예상하는 영향(예: 어떤 권한 확인을 우회하는지)
+
+일주일 안에 첫 답을 드려요. 수정이 릴리스되면, 익명을 원하지 않는 한 보안 권고에 제보자를 밝혀요.
