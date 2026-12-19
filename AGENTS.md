@@ -45,7 +45,7 @@ cargo clippy -p goatgan-server --target x86_64-pc-windows-gnu -- -D warnings   #
   코드·주석·문서에 두지 않는다. 문서는 지금 구성을 현재형으로 적는다.
 - 커밋하는 파일에는 이전 구현, 예전 제품 이름, 참고한 다른 저장소 서버의 이름을 쓰지 않는다(참고 자료 위치는 커밋하지 않는 `AGENTS.local.md`).
 - 브랜드 이미지는 `docs/brand/make_assets.py`로 `source.webp`·`illustrations-source.webp`에서 다시 만든다. 손으로 고친 PNG를 커밋하지 않는다.
-- 공개 문서: README.md(영어)와 README.ko.md(한국어)는 함께 고친다. 기여 방법은 CONTRIBUTING.md.
+- 공개 문서: README.md(한국어, 기본)와 README.en.md(영어)는 함께 고친다. 기여 방법은 CONTRIBUTING.md.
 - 새 포맷은 `formats/<name>.yaml` + `goatgan-formats`의 `Format` 구현으로 추가한다.
 - DB 스키마는 `crates/goatgan-server/migrations/`(SQLite)와 `postgres/`, `mysql/`, `sqlserver/` 폴더에 있다. 변경은 네 폴더에 각각
   새 파일로 추가하고 기존 파일은 고치지 않는다. SQL은 `src/db.rs`·`src/db/*.rs`에서 `db::sql`의 `q`와 `Dialect`로만 쓴다.
