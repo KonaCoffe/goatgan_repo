@@ -56,8 +56,10 @@ cargo clippy -p goatgan-server --target x86_64-pc-windows-gnu -- -D warnings
   (`release.yml`, which builds and publishes the packages).
 - `develop`: ongoing development. Pull requests go here.
 - `feature/<name>`: one feature, branched from `develop` and merged back into it.
+- `release`: release preparation. `develop` comes in with a pull request, and the version and notes are finished here.
 
-A release merges `develop` into `main` with a pull request, then tags the commit on `main`.
+A release merges `develop` into `release` and then `release` into `main` with pull requests, then tags the commit on `main`.
+Fixes made on `release` also go to `develop` with a pull request. `main` and `release` change only through pull requests.
 
 ## Pull requests
 
