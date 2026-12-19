@@ -15,7 +15,7 @@
   <a href="#features">Features</a> ·
   <a href="#client-setup">Client setup</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="CONTRIBUTING.en.md">Contributing</a> ·
   <a href="README.md">한국어</a>
 </p>
 
@@ -284,8 +284,8 @@ What is planned next is in chapter 12 of [docs/architecture.md](docs/architectur
 
 ## Contributing
 
-Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report
-security issues privately as described in [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome. Please read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) first, and report
+security issues privately as described in [SECURITY.en.md](SECURITY.en.md).
 
 ```bash
 cargo test --workspace

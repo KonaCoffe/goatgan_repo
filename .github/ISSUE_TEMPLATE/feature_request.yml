@@ -1,16 +1,16 @@
-name: Feature request
-description: Suggest a new format, client feature or improvement
+name: 기능 제안 (Feature request)
+description: 새 포맷, 클라이언트 기능, 개선 제안 (Suggest a new format, client feature or improvement)
 labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Problem
-      description: What are you trying to do, and what gets in the way?
+      label: 문제 (Problem)
+      description: 무엇을 하려는데 무엇이 걸리나요? (What are you trying to do, and what gets in the way?)
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
-      label: Proposal
-      description: How you would like it to work. Mention air-gapped / offline needs if any.
+      label: 제안 (Proposal)
+      description: 어떻게 동작하면 좋을지. 망분리·오프라인 환경 요구가 있으면 적어 주세요. (How you would like it to work. Mention air-gapped / offline needs if any.)
