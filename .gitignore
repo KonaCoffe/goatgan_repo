@@ -3,3 +3,5 @@
 /configs/data
 .claude/settings.local.json
 CLAUDE.local.md
+AGENTS.local.md
+.claude/worktrees/

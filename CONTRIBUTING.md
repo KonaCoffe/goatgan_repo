@@ -8,6 +8,8 @@ Thanks for taking the time to help! Bug reports, docs fixes, new formats and ide
 - For anything bigger than a small fix, open an issue first so we can agree on the shape of the change.
 - The design and the plan live in [docs/architecture.md](docs/architecture.md). If your change makes
   Goatgan behave differently on purpose, add a note there.
+- Coding agents follow [AGENTS.md](AGENTS.md). Agent-specific files such as `CLAUDE.md` only point to it, so change
+  the shared instructions there.
 - Report security problems privately (see [SECURITY.md](SECURITY.md)), not in a public issue.
 
 ## Development setup
