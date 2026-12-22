@@ -1887,7 +1887,7 @@ GOATGAN_BLESS=1 cargo test -p goatgan-server --test packaging
 * 이미지는 `GOATGAN_INSTALL=container`를 넣어요. 이 값이 있으면 설치 방식이 `container`(14.3)이고, `service install`은 거절하고,
   `goatgan update`와 원격 업데이트는 `wrong_install`로 거절해요. 업데이트는 새 버전 태그의 이미지로 컨테이너를 다시 만드는 거예요.
 * release.yml의 Linux 작업이 이미지를 만들어 띄운 뒤 `HEALTHCHECK`가 `healthy`가 되는지 확인하고, `docker save` 결과를
-  `goatgan-<버전>-linux-x86_64-image.tar.gz`로 릴리스에 올려요(`SHA256SUMS` 서명에 들어가요). 릴리스가 게시되면 `ghcr.io/konnacoffe/goatgan:<버전>`으로
+  `goatgan-<버전>-linux-x86_64-image.tar.gz`로 릴리스에 올려요(`SHA256SUMS` 서명에 들어가요). 릴리스가 게시되면 `ghcr.io/konacoffe/goatgan:<버전>`으로
   올리고, 태그 push일 때만 `latest`도 옮겨요.
 * 망분리망에서는 이미지 tar를 `docker load`로 넣거나, Goatgan의 docker hosted 저장소(3.6)에 올려 두고 받아요.
 * arm64 이미지는 없어요. Linux 릴리스 바이너리가 x86_64뿐이에요.
@@ -2736,7 +2736,7 @@ goatgan update rollback                        직전 업데이트 되돌리기 
 
 ```yaml
 update:
-  source: https://github.com/KonnaCoffe/goatgan_repo/releases
+  source: https://github.com/KonaCoffe/goatgan_repo/releases
   check: false    # 하루 한 번 새 버전 확인
   remote: false   # 관리 콘솔 원격 업데이트(14.5)
 ```

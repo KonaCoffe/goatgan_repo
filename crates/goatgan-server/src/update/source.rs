@@ -11,7 +11,7 @@ use tokio::io::AsyncWriteExt;
 
 use super::{package_name, sha256_file, verify_sums, version_of_package, Sums, SUMS, SUMS_SIG};
 
-pub const DEFAULT_SOURCE: &str = "https://github.com/KonnaCoffe/goatgan_repo/releases";
+pub const DEFAULT_SOURCE: &str = "https://github.com/KonaCoffe/goatgan_repo/releases";
 
 /// A release's signed file list.
 pub struct Release {
