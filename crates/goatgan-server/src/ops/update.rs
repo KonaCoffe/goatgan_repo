@@ -19,6 +19,8 @@ use crate::update::{self, package, Manifest};
 
 /// Packages nobody applies are removed after this long.
 pub const KEEP_STAGED_SECS: i64 = 24 * 3600;
+/// The helper takes a request within seconds; after this long it never will.
+const TAKE_WITHIN_SECS: i64 = 120;
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -140,6 +142,16 @@ fn refuse(code: &str, message: impl Into<String>) -> OpError {
     bad(format!("{code}: {}", message.into()))
 }
 
+/// A failure of the server itself while it handles a package, with its cause:
+/// only an administrator who may install software gets here, and needs it.
+fn broke<E: Into<anyhow::Error>>(step: &str) -> impl FnOnce(E) -> OpError + '_ {
+    move |e| {
+        let message = format!("{step}: {:#}", e.into());
+        tracing::error!(err = %message, "update package");
+        OpError::new(Code::Internal, message)
+    }
+}
+
 /// Receives an update package, checks it and keeps it as the one staged
 /// package (replacing any earlier one).
 pub async fn receive<S, E>(svc: &Arc<Service>, who: &str, name: &str, body: S) -> OpResult<Staged>
@@ -159,12 +171,14 @@ where
         return Err(conflict("an update is being applied"));
     }
     let _g = svc.admin_lock.lock().await;
-    std::fs::create_dir_all(d.incoming())?;
+    std::fs::create_dir_all(d.incoming()).map_err(broke("create the upload folder"))?;
     let tmp = tempfile::Builder::new()
         .suffix(".update")
         .tempfile_in(d.incoming())
-        .map_err(anyhow::Error::from)?;
-    let mut out = tokio::fs::File::create(tmp.path()).await?;
+        .map_err(broke("create the upload file"))?;
+    let mut out = tokio::fs::File::create(tmp.path())
+        .await
+        .map_err(broke("open the upload file"))?;
     let mut size = 0u64;
     let mut body = body;
     while let Some(chunk) = body.next().await {
@@ -176,25 +190,27 @@ where
                 format!("larger than {} MiB", package::MAX_BYTES >> 20),
             ));
         }
-        out.write_all(&chunk).await?;
+        out.write_all(&chunk)
+            .await
+            .map_err(broke("write the upload"))?;
     }
-    out.flush().await?;
+    out.flush().await.map_err(broke("write the upload"))?;
     drop(out);
 
     let keys =
         update::release_keys().map_err(|e| OpError::new(Code::Unavailable, e.to_string()))?;
     let unpack = d.staged().join(format!(".new-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&unpack);
-    std::fs::create_dir_all(d.staged())?;
+    std::fs::create_dir_all(d.staged()).map_err(broke("create the package folder"))?;
     let path = tmp.path().to_path_buf();
     let keys2 = keys.clone();
     let unpack2 = unpack.clone();
     let pkg = tokio::task::spawn_blocking(move || package::open(&path, &unpack2, &keys2))
         .await
-        .map_err(anyhow::Error::from)?
+        .map_err(broke("check the package"))?
         .map_err(|e| match e {
             package::OpenError::Refused(r) => refuse(r.code(), r.to_string()),
-            package::OpenError::Io(e) => e.into(),
+            package::OpenError::Io(e) => broke("unpack the package")(e),
         })?;
     let checked = update::check_upgrade(&pkg.manifest, &update::current_version(), false)
         .map_err(|e| refuse(e.code(), e.to_string()))
@@ -218,15 +234,16 @@ where
     }
     let _ = std::fs::remove_file(d.schedule());
     let version = pkg.manifest.version.clone();
-    std::fs::rename(&unpack, d.staged_version(&version))?;
+    std::fs::rename(&unpack, d.staged_version(&version)).map_err(broke("keep the package"))?;
     let detail = if name.is_empty() {
         version.clone()
     } else {
         format!("{version} ({name})")
     };
     svc.audit(who, "update.upload", &detail).await;
-    let view = staged_view(svc, &d, &version).await?;
-    Ok(view)
+    staged_view(svc, &d, &version)
+        .await
+        .map_err(broke("read the kept package"))
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -364,10 +381,44 @@ pub async fn report_outcome(svc: &Service) {
     let _ = std::fs::remove_dir_all(d.incoming());
 }
 
+/// A request the helper never took (it could not start, or its unit is not
+/// running) ends as a failed update instead of blocking the next one.
+fn give_up_untaken(d: &Dirs, now: i64) {
+    let Some(req) = remote::read_json::<Request>(&d.request()) else {
+        return;
+    };
+    // Whoever removes the request has it, so the helper cannot run it too.
+    if now - req.at < TAKE_WITHIN_SECS || std::fs::remove_file(d.request()).is_err() {
+        return;
+    }
+    let mut message = String::from("the update helper did not take the request");
+    match remote::log_tail(&d.helper_log(), 2000) {
+        Some(t) => message.push_str(&format!(":\n{t}")),
+        None if cfg!(target_os = "linux") => {
+            message.push_str("; see journalctl -u goatgan-update.service")
+        }
+        None => {}
+    }
+    tracing::error!(version = %req.version, "{message}");
+    let outcome = Outcome {
+        from: env!("CARGO_PKG_VERSION").into(),
+        to: req.version,
+        ok: false,
+        rolled_back: true,
+        message,
+        requested_by: req.requested_by,
+        at: now,
+    };
+    if let Err(e) = remote::write_json(&d.result(), &outcome) {
+        tracing::error!(err = %e, "writing the update result");
+    }
+}
+
 /// Audits the helper's outcome and moves it to `last-result.json`. The
 /// helper writes it after the new server answered, so the running server
 /// also looks for it in [`run_background`].
 async fn record_result(svc: &Service, d: &Dirs) {
+    give_up_untaken(d, crate::db::now_unix());
     if let Some(o) = remote::read_json::<Outcome>(&d.result()) {
         let action = match (o.ok, o.rolled_back) {
             (true, _) => "update.applied",

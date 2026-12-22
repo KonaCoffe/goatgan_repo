@@ -23,6 +23,7 @@ GitHub 저장소는 `KonnaCoffe/goatgan_repo`, 제품 이름은 Goatgan Repo, �
   - `src/mcp.rs`: MCP 엔드포인트 `/mcp`(Bearer 토큰만). 도구는 `crate::ops`를 불러요
   - `src/skill_mcp.rs`: skill 저장소마다 MCP 서버 `/repository/<저장소>/mcp`와 연결 설정 `mcp.json`. 패키지 읽기는 `goatgan-formats`의 `skill.rs`
   - `src/update/`, `src/ops/update.rs`, `src/host/update.rs`: 서명된 업데이트 패키지 검증, 원격 업데이트, 바이너리 교체·되돌리기
+  - `src/logs.rs`: 콘솔에 보여 주는 로그 (`/api/admin/logs`)
   - `src/oci.rs`: Docker/OCI 레지스트리 API (`/v2/<저장소>/<이미지>/...`). 저장 경로와 매니페스트 규칙은 `goatgan-formats`의 `docker.rs`
 - `formats/*.yaml`: 내장 룰셋 (`include_str!`로 포함)
 
