@@ -1,7 +1,7 @@
 # Installed by the goatgan package. Started by goatgan-update.path.
 [Unit]
 Description=Goatgan Repo update helper
-Documentation=https://github.com/KonnaCoffe/goatgan_repo
+Documentation=https://github.com/KonaCoffe/goatgan_repo
 
 [Service]
 Type=oneshot

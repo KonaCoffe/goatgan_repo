@@ -4,7 +4,7 @@
 # GOATGAN_* variables (docs/architecture.md 8.6).
 services:
   goatgan:
-    image: ghcr.io/konnacoffe/goatgan:latest
+    image: ghcr.io/konacoffe/goatgan:latest
     restart: unless-stopped
     ports:
       - "8081:8081"
