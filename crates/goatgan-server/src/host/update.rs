@@ -484,7 +484,9 @@ pub async fn apply(
         ),
         InstallKind::Rpm => run("rpm", &["-U".as_ref(), file.as_os_str()]),
         InstallKind::Msi => {
-            let log = cfg.data.dir.join("update").join("msiexec.log");
+            let log = Dirs::new(&cfg.data.dir).msi_log();
+            // An older log must not explain this run.
+            let _ = std::fs::remove_file(&log);
             run(
                 "msiexec",
                 &[
@@ -496,6 +498,10 @@ pub async fn apply(
                     log.as_os_str(),
                 ],
             )
+            .map_err(|e| match remote::msi_failure(&log) {
+                Some(why) => anyhow::anyhow!("{e:#}; {}:\n{why}", log.display()),
+                None => e,
+            })
         }
         InstallKind::Container => Err(anyhow::anyhow!(
             "a container is updated by running a newer image"
@@ -738,8 +744,9 @@ pub fn wake_helper(data_dir: &Path, config: Option<&Path>) -> anyhow::Result<()>
         let exe = std::env::current_exe()?;
         let d = Dirs::new(data_dir);
         let helper = d.root.join("helper.exe");
-        std::fs::copy(&exe, &helper)?;
+        std::fs::copy(&exe, &helper).context("copy the binary for the update helper")?;
         let config = config.context("the server was started without a configuration file")?;
+        let log = std::fs::File::create(d.helper_log()).context("create helper.log")?;
         let mut cmd = std::process::Command::new(&helper);
         cmd.args(["update", "apply", "--staged"])
             .arg("--exe")
@@ -747,8 +754,8 @@ pub fn wake_helper(data_dir: &Path, config: Option<&Path>) -> anyhow::Result<()>
             .arg("--config")
             .arg(config)
             .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
+            .stdout(log.try_clone()?)
+            .stderr(log);
         let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
         if cmd
             .creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB)

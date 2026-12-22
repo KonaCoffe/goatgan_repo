@@ -36,6 +36,7 @@ Linear처럼 세 칸이에요. 왼쪽 메뉴, 가운데 목록, 오른쪽 속성
 │ 서버         │                                      │                         │
 │ 네트워크와 설정│                                      │                         │
 │ 업데이트      │                                      │                         │
+│ 로그          │                                      │                         │
 │ ● 외부망 연결됨│                                      │                         │
 │ ● 콘솔 실시간  │                                      │                         │
 └──────────────┴──────────────────────────────────────┴─────────────────────────┘
@@ -53,6 +54,7 @@ Linear처럼 세 칸이에요. 왼쪽 메뉴, 가운데 목록, 오른쪽 속성
 | 감사 기록 | 실시간으로 쌓이는 기록. 분류와 검색 | 고른 기록의 자세한 내용과 원본 |
 | 네트워크와 설정 | 외부망 모드, 블롭 GC(미리보기와 회수), 원격 확인 설정, 서버 정보. 오른쪽 패널 없이 한 칸 | |
 | 업데이트 | 지금 버전, 올린 업데이트 패키지의 미리보기와 적용·예약·취소, 패키지 올리기, 마지막 결과, 원격 업데이트를 켜는 방법([architecture.md](architecture.md) 14.5). 오른쪽 패널 없이 한 칸 | |
+| 로그 | 서버 로그와 마지막 업데이트 로그의 끝부분. 로그 고르기, 경고와 오류만 보기, 찾기, 새로 고침, 전체 내려받기([architecture.md](architecture.md) 10.6). 오른쪽 패널 없이 한 칸 | |
 
 * 개요(`#/overview`, 주소에 화면이 없을 때의 기본)는 콘솔이 이미 구독하는 주제만으로 그려요. 서버에 따로 묻지 않아요.
 
@@ -390,6 +392,7 @@ Linear처럼 세 칸이에요. 왼쪽 메뉴, 가운데 목록, 오른쪽 속성
 | `GET·POST /api/admin/users/{user}/tokens`, `DELETE …/tokens/{id}` | `tokens.create`, `tokens.revoke` |
 | `GET /api/admin/update`, `POST·DELETE /api/admin/update/apply` | `update.status`, `update.apply`, `update.cancel` (비밀번호로 로그인한 admin, 콘솔 세션이나 Basic) |
 | `PUT /api/admin/update/packages/{file}` | 업데이트 패키지 올리기(201 `{ version, notes, newMigrations, file, uploadedAt }`, 거절은 400, [architecture.md](architecture.md) 14.5) |
+| `GET /api/admin/logs`, `GET /api/admin/logs/{name}?download=` | 로그 목록, 끝부분이나 전체([architecture.md](architecture.md) 10.6) |
 | `GET /api/admin/audit?limit=&before=&user=&action=&target=&since=&until=` | `audit.query`와 같은 거르기(`action`은 여러 번). 응답은 배열 그대로 최신순 `[{ id, at, username, action, target }]`, `limit` 기본 100·최대 500, `before`는 이 `id`보다 앞선 기록 |
 
 작업을 시작하는 REST 호출(`invalidate`, `import`, `bundles/export`, `bundles/import`, `cleanup`, `gc`)과 `GET /api/admin/jobs/{id}`에 `?wait=true`를 붙이면 작업이 끝날 때까지
@@ -455,6 +458,7 @@ goatgan-server/console/   index.html, console.css, console.js, 글꼴
 | 명령 `rules.reload`, `POST /api/admin/rules/reload`, Unix SIGHUP | `src/ops/rules.rs`. 성공하면 `repos`의 `upsert`와 감사 `rules.reload`를 보내요 |
 | 명령 `audit.query`, `GET /api/admin/audit`의 거르기 (7.1절) | `src/ops/audit.rs`, `Db::audit_page`, 색인 `audit_log_username_id`(`migrations/0001_init.sql`) |
 | 명령 `update.*`, `/api/admin/update…` | `src/ops/update.rs`, `src/update_api.rs`, `src/update/`, 교체는 `src/host/update.rs` |
+| `/api/admin/logs…` | `src/logs.rs`, `src/logs_api.rs` |
 | MCP `/mcp` ([architecture.md](architecture.md) 13장) | `src/mcp.rs` |
 | OpenAPI 문서 `GET /api/openapi.json` (5.5절) | `src/openapi.rs`(utoipa), 검사는 `tests/openapi.rs` |
 | API 보기 화면 `GET /api/docs` (5.5절, `api.docs`) | `src/api_docs.rs`, 스크립트는 `crates/goatgan-server/api-docs/`, 검사는 `tests/api_docs.rs` |

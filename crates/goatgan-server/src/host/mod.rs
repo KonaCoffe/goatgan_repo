@@ -289,15 +289,23 @@ pub fn init_logging(
             let fmt = tracing_subscriber::fmt::layer()
                 .with_ansi(std::io::stderr().is_terminal())
                 .with_writer(std::io::stderr);
+            // The console cannot read journald, so it gets the newest lines here.
+            let recent = tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(|| crate::logs::Recent);
             let registry = tracing_subscriber::registry().with(filter()).with(fmt);
-            registry.with(telemetry.layer()).try_init()?;
+            registry
+                .with(recent)
+                .with(telemetry.layer())
+                .try_init()?;
             None
         }
         Some(dir) => {
             std::fs::create_dir_all(dir)?;
+            crate::logs::set_dir(dir);
             let appender = tracing_appender::rolling::Builder::new()
                 .rotation(tracing_appender::rolling::Rotation::DAILY)
-                .filename_prefix("goatgan.log")
+                .filename_prefix(crate::logs::FILE_PREFIX)
                 .max_log_files(14)
                 .build(dir)?;
             let (writer, guard) = tracing_appender::non_blocking(appender);

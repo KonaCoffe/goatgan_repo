@@ -35,6 +35,8 @@ pub mod ops;
 pub mod permissions;
 pub mod repo_active_api;
 pub mod search;
+pub mod logs;
+pub mod logs_api;
 pub mod server_api;
 pub mod service;
 pub mod skill_mcp;
