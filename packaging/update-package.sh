@@ -27,7 +27,7 @@ cat > "$work/manifest.json" <<EOF
   "os": "$os",
   "arch": "$arch",
   "migrations": [$migrations],
-  "notes": "https://github.com/KonnaCoffe/goatgan_repo/releases/tag/v$version"
+  "notes": "https://github.com/KonaCoffe/goatgan_repo/releases/tag/v$version"
 }
 EOF
 

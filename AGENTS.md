@@ -5,7 +5,7 @@
 
 Rust로 만드는 아티팩트 저장소예요. 프록시·그룹·오프라인 반입·망분리 번들을 Rust 스택, 스토리지 추상화,
 스코프 토큰 위에 만들어요.
-GitHub 저장소는 `KonnaCoffe/goatgan_repo`, 제품 이름은 Goatgan Repo, 바이너리·서비스 이름은 `goatgan`이에요.
+GitHub 저장소는 `KonaCoffe/goatgan_repo`, 제품 이름은 Goatgan Repo, 바이너리·서비스 이름은 `goatgan`이에요.
 설계와 단계별 계획은 [docs/architecture.md](docs/architecture.md)에 있어요.
 
 ## 구조

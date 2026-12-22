@@ -9,7 +9,7 @@ Goatgan Repo is in beta. Security fixes go into the latest release and `main`.
 ## Reporting a vulnerability
 
 Please **do not** open a public issue. Use GitHub's
-[private vulnerability reporting](https://github.com/KonnaCoffe/goatgan_repo/security/advisories/new) instead, with:
+[private vulnerability reporting](https://github.com/KonaCoffe/goatgan_repo/security/advisories/new) instead, with:
 
 - the affected version or commit,
 - steps to reproduce, and

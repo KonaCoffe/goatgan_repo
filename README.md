@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KonnaCoffe/goatgan_repo/actions/workflows/release.yml"><img alt="Release" src="https://github.com/KonnaCoffe/goatgan_repo/actions/workflows/release.yml/badge.svg"></a>
+  <a href="https://github.com/KonaCoffe/goatgan_repo/actions/workflows/release.yml"><img alt="Release" src="https://github.com/KonaCoffe/goatgan_repo/actions/workflows/release.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="Rust 2021" src="https://img.shields.io/badge/rust-2021-orange.svg?logo=rust">
   <img alt="Platforms" src="https://img.shields.io/badge/platform-linux%20%7C%20windows%20%7C%20macOS-lightgrey.svg">
@@ -58,7 +58,7 @@
 ## 빠르게 시작하기
 
 ```bash
-git clone https://github.com/KonnaCoffe/goatgan_repo.git
+git clone https://github.com/KonaCoffe/goatgan_repo.git
 cd goatgan_repo
 cargo run --release -p goatgan-server -- --config configs/goatgan.example.yaml
 ```
@@ -80,7 +80,7 @@ cargo run --release -p goatgan-server -- --config configs/goatgan.example.yaml
 
 ## 내려받기
 
-[릴리스](https://github.com/KonnaCoffe/goatgan_repo/releases)마다 아래 파일과 `SHA256SUMS`가 올라가요.
+[릴리스](https://github.com/KonaCoffe/goatgan_repo/releases)마다 아래 파일과 `SHA256SUMS`가 올라가요.
 
 | 파일 | 대상 |
 |---|---|
@@ -98,7 +98,7 @@ cargo run --release -p goatgan-server -- --config configs/goatgan.example.yaml
 ## 컨테이너로 실행
 
 ```bash
-docker run -d --name goatgan -p 8081:8081 -v goatgan-data:/var/lib/goatgan ghcr.io/konnacoffe/goatgan:latest
+docker run -d --name goatgan -p 8081:8081 -v goatgan-data:/var/lib/goatgan ghcr.io/konacoffe/goatgan:latest
 docker exec -it goatgan goatgan setup     # 관리자 만들기
 ```
 

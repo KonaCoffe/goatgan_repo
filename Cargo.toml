@@ -7,7 +7,7 @@ version = "0.5.3"
 edition = "2021"
 license = "MIT"
 authors = ["The Goatgan Repo Authors"]
-repository = "https://github.com/KonnaCoffe/goatgan_repo"
+repository = "https://github.com/KonaCoffe/goatgan_repo"
 keywords = ["artifact-repository", "maven", "npm", "docker-registry", "air-gapped"]
 categories = ["web-programming::http-server", "development-tools"]
 
