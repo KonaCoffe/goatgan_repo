@@ -167,6 +167,7 @@ textarea.in { font-family: var(--mono); font-size: 12.5px; min-height: 84px; res
 .progress i { display: block; height: 100%; background: var(--accent); transition: width .2s linear; }
 .secret { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--info-line); background: var(--info-bg); border-radius: 8px; }
 .secret code { font-family: var(--mono); font-size: 12px; word-break: break-all; flex: 1; }
+pre.snip.log { margin: 12px 16px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.snip { margin: 0; padding: 10px 12px; background: var(--row-hover); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.6 var(--mono); overflow: auto; white-space: pre; }
 .snip-h { display: flex; align-items: center; font-size: 13px; margin: 0 0 6px; }
 .snip-h .btn { margin-left: auto; }
@@ -224,7 +225,7 @@ body.disconnected [data-mut] { opacity: .45; pointer-events: none; }
   .shell:not(.has-sel) #side { display: none; }
 }
 @media (max-width: 720px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell, .shell.wide { grid-template-columns: minmax(0, 1fr); }
   aside.nav { display: none; }
   .nav-btn { display: inline-flex; padding: 6px 8px; flex: none; }
   #main .bar { padding: 0 12px; }
@@ -233,6 +234,8 @@ body.disconnected [data-mut] { opacity: .45; pointer-events: none; }
   #main .bar .search { margin-left: 0; flex: 1 1 60px; min-width: 60px; width: auto; }
   #main .bar .btn-label, #main .bar > .m.muted { display: none; }
   #main .bar .audit-q { width: auto; flex: 1 1 60px; min-width: 60px; }
+  #main .bar.bar-wrap { flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+  #main .bar.bar-wrap .audit-q { flex-basis: 120px; }
   .shell.nav-open aside.nav { display: flex; position: fixed; left: 0; top: 0; bottom: 0; width: min(260px, 85vw); z-index: 30; box-shadow: 12px 0 32px -16px rgba(0,0,0,.3); }
   .shell.nav-open .scrim { display: block; position: fixed; inset: 0; background: rgba(20, 20, 30, .28); z-index: 25; }
   .repo-row { grid-template-columns: 22px minmax(0, 1fr) 64px; }

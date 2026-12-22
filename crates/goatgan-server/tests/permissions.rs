@@ -465,6 +465,22 @@ fn routes() -> Vec<Route> {
         ),
         route!(
             "GET",
+            "/api/admin/logs",
+            "/api/admin/logs",
+            none,
+            [["admin"]],
+            ADMIN
+        ),
+        route!(
+            "GET",
+            "/api/admin/logs/{name}",
+            "/api/admin/logs/recent",
+            none,
+            [["admin"]],
+            ADMIN
+        ),
+        route!(
+            "GET",
             "/api/admin/update",
             "/api/admin/update",
             none,

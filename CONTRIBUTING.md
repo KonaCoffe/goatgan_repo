@@ -56,8 +56,10 @@ cargo clippy -p goatgan-server --target x86_64-pc-windows-gnu -- -D warnings
   (`release.yml`, 패키지를 만들어 배포)가 돌아요.
 - `develop`: 진행 중인 개발. PR은 여기로 보내요.
 - `feature/<name>`: 기능 하나. `develop`에서 만들고 다시 `develop`으로 병합해요.
+- `release`: 릴리스 준비. `develop`을 PR로 들여와 버전과 노트를 마무리해요.
 
-릴리스는 `develop`을 `main`으로 PR 병합한 뒤 `main` 커밋에 태그를 붙여요.
+릴리스는 `develop` → `release` PR, 이어서 `release` → `main` PR로 병합한 뒤 `main` 커밋에 태그를 붙여요.
+`release`에서 고친 것은 `develop`으로도 PR해요. `main`과 `release`는 PR로만 바뀌어요.
 
 ## PR
 

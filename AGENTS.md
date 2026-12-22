@@ -23,6 +23,7 @@ GitHub 저장소는 `KonnaCoffe/goatgan_repo`, 제품 이름은 Goatgan Repo, �
   - `src/mcp.rs`: MCP 엔드포인트 `/mcp`(Bearer 토큰만). 도구는 `crate::ops`를 불러요
   - `src/skill_mcp.rs`: skill 저장소마다 MCP 서버 `/repository/<저장소>/mcp`와 연결 설정 `mcp.json`. 패키지 읽기는 `goatgan-formats`의 `skill.rs`
   - `src/update/`, `src/ops/update.rs`, `src/host/update.rs`: 서명된 업데이트 패키지 검증, 원격 업데이트, 바이너리 교체·되돌리기
+  - `src/logs.rs`: 콘솔에 보여 주는 로그 (`/api/admin/logs`)
   - `src/oci.rs`: Docker/OCI 레지스트리 API (`/v2/<저장소>/<이미지>/...`). 저장 경로와 매니페스트 규칙은 `goatgan-formats`의 `docker.rs`
 - `formats/*.yaml`: 내장 룰셋 (`include_str!`로 포함)
 
@@ -39,8 +40,9 @@ cargo clippy -p goatgan-server --target x86_64-pc-windows-gnu -- -D warnings   #
 
 ## 규칙
 
-- 브랜치: `main`은 안정 릴리스, `develop`은 개발, `feature/<기능>`은 기능 하나. 기능 브랜치는 `develop`에서 만들고 PR도 `develop`으로
-  보낸다. 릴리스는 `develop` → `main` PR 병합 뒤 `main` 커밋에 `vX.Y.Z` 태그를 붙인다. 워크플로는 `release.yml` 하나이고 이 태그에서만 돈다.
+- 브랜치: `main`은 안정 릴리스, `release`는 릴리스 준비, `develop`은 개발, `feature/<기능>`은 기능 하나. 기능 브랜치는 `develop`에서
+  만들고 PR도 `develop`으로 보낸다. 릴리스는 `develop` → `release` PR, `release`에서 버전·노트를 마친 뒤 `release` → `main` PR 병합,
+  `main` 커밋에 `vX.Y.Z` 태그를 붙인다. `main`·`release`는 PR로만 바뀐다. 워크플로는 `release.yml` 하나이고 이 태그에서만 돈다.
 - 첫 세대 제품이다. 예전 버전·예전 설정·예전 DB와의 호환 코드, 이전 구현이나 다른 제품과의 비교·출처, 단계별 진행 기록을
   코드·주석·문서에 두지 않는다. 문서는 지금 구성을 현재형으로 적는다.
 - 커밋하는 파일에는 이전 구현, 예전 제품 이름, 참고한 다른 저장소 서버의 이름을 쓰지 않는다(참고 자료 위치는 커밋하지 않는 `AGENTS.local.md`).

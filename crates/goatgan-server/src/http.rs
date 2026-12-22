@@ -83,6 +83,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::repo_active_api::routes())
         .merge(crate::server_api::routes())
         .merge(crate::update_api::routes())
+        .merge(crate::logs_api::routes())
         .merge(crate::console::ticket_routes())
         .merge(crate::oci::routes())
         .merge(crate::console::login::routes())

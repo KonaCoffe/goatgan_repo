@@ -2261,6 +2261,22 @@ telemetry:
 * 설정을 바꾸면 다시 시작해야 해요. 헤더의 환경 변수가 없거나 `sampleRatio`가 0~1 밖이면 서버가 뜨지 않아요.
 * 시험: `tests/otlp.rs`(가짜 Collector에 스팬과 지표가 도착하는지).
 
+### 10.6 로그 보기 (`/api/admin/logs`, `src/logs.rs`)
+
+관리 콘솔의 "로그" 화면(`#/logs`)에서 서버에 접속하지 않고 로그를 봐요. `admin` 역할과 스코프가 있어야 해요. 로그에는 사용자 이름,
+주소, 폴더가 나오기 때문이에요.
+
+| 이름 | 내용 |
+|---|---|
+| `goatgan.log.YYYY-MM-DD` | 서버 로그 파일. 파일로 남기는 Windows 서비스에 있어요(8.2) |
+| `recent` | 로그 파일이 없는 서버(systemd, 컨테이너, 직접 실행)가 메모리에 둔 최근 기록 1 MiB. 다시 시작하면 비어요. 그 전 기록은 journald나 컨테이너 로그에 있어요 |
+| `helper.log`, `msiexec.log` | 마지막 업데이트에서 도우미와 Windows 설치 프로그램이 남긴 로그(14.5) |
+
+* `GET /api/admin/logs`는 목록이에요. 서버 로그는 최신 날짜부터예요.
+* `GET /api/admin/logs/{name}`은 끝부분 512 KiB를 줄 처음부터 `{ name, text, truncated }`로 줘요. `?download=true`는 파일 전체예요.
+* 이름은 목록에서만 찾고 경로로 쓰지 않아요. 링크는 목록에 넣지 않아요.
+* 시험: `tests/logs.rs`.
+
 ## 11. 세부 동작
 
 여러 장에 걸친 작은 동작과 그렇게 정한 이유를 모았어요.
@@ -2671,7 +2687,7 @@ deb(`/var/lib/dpkg/info/goatgan.list`가 있을 때)나 rpm, Windows에서 `Prog
 | tar.gz·zip | 새 바이너리를 `goatgan.new`로 풀고 `--version`이 패키지 버전인지 먼저 확인해요. 그 뒤 `goatgan` → `goatgan.old`, `goatgan.new` → `goatgan` 순서로 rename해요. Windows도 실행 중인 exe의 이름은 바꿀 수 있어요 |
 | deb | `dpkg --force-confdef --force-confold -i <파일>` (설정 파일을 묻지 않아요) |
 | rpm | `rpm -U <파일>` |
-| msi | `msiexec /i <파일> /qn /l*v <data.dir>\update\msiexec.log`. 실행 중인 `goatgan.exe`는 바로 바뀌지 않아서 CLI는 복사본으로 다시 실행해요(14.4) |
+| msi | `msiexec /i <파일> /qn /l*v <data.dir>\update\msiexec.log`. 실행 중인 `goatgan.exe`는 바로 바뀌지 않아서 CLI는 복사본으로 다시 실행해요(14.4). 실패하면 로그에서 원인이 적힌 줄을 결과에 넣어요 |
 | macOS | 압축 파일 설치와 같아요. 서비스가 없어서 다시 시작은 사람이 해요. 원격 업데이트(14.5)는 쓸 수 없어요 |
 | 컨테이너 | 바꾸지 않아요. 업데이트 패키지에 컨테이너용 파일이 없어서 `wrong_install`이에요. 새 이미지로 컨테이너를 다시 만들어요 |
 
@@ -2747,7 +2763,8 @@ update:
    돼요. 토큰은 `forbidden`이에요. `<data.dir>/update/incoming/`에 스트리밍으로 받아요. 이미 적용 중이면 `conflict`예요.
 2. **서버 검증**: 14.2의 검증을 하고 `<data.dir>/update/staged/<버전>/`에 풀어요. 올라온 패키지는 하나만 두고, 실패하면 이유와 함께
    지우며 이전에 올린 것은 그대로예요. 응답은 `{ version, notes, newMigrations, file, uploadedAt }`이에요. `newMigrations`는
-   `manifest.json`의 `migrations`에서 `_sqlx_migrations`에 없는 것이에요. 감사 기록은 `update.upload`예요.
+   `manifest.json`의 `migrations`에서 `_sqlx_migrations`에 없는 것이에요. 감사 기록은 `update.upload`예요. 파일을 쓰거나 옮기지 못하는
+   서버 쪽 실패(500)도 어느 단계에서 왜 실패했는지 응답에 적어요. 이 경로는 비밀번호로 로그인한 관리자만 쓰기 때문이에요.
 3. **적용**: `POST /api/admin/update/apply` `{ version, at?, password }`. 자기 비밀번호를 다시 넣어요(틀리면 `forbidden`, 로그인 실패처럼
    스로틀링). `at`(Unix 초)이 미래면 `<data.dir>/update/schedule.json`에 예약하고(감사 `update.schedule`), 서버의 백그라운드 루프가
    그 시각에 시작해요. 시작할 때 실행 중인 작업(`jobs`)이 있으면 `conflict`예요. 서버는 `<data.dir>/update/request.json`(버전, 요청한 사용자,
@@ -2759,11 +2776,15 @@ update:
    경로가 아니라 그 파일이 있는 `backups/` 아래 폴더예요. 이 폴더에 쓰는 파일(`*.json.tmp`, 백업 폴더와 DB 복사본)은 늘 새로 만들어서
    미리 놓인 링크를 따라 쓰지 않아요.
 5. **결과**: 새로 뜬 서버가 `result.json`을 감사 기록으로 옮기고, `GET /api/admin/update`의 `last`로 보여 줘요.
+   도우미가 출력한 내용은 Windows에서 `<data.dir>\update\helper.log`, Linux에서 `journalctl -u goatgan-update.service`에 있어요.
+   `helper.log`와 `msiexec.log`는 콘솔의 "로그" 화면에서 봐요(10.6).
+   도우미가 2분 안에 `request.json`을 가져가지 않으면 서버가 요청을 지우고 `helper.log` 끝부분과 함께 실패로 기록해요.
+   그래서 뜨지 못한 도우미가 다음 업로드를 `conflict`로 막지 않아요.
 
 **콘솔 화면** (메뉴 "업데이트", `#/update`)
 
 * 지금 버전, 설치 방식, 서비스로 도는지, `update.check`가 찾은 새 릴리스를 보여 줘요.
-* "파일 고르기"로 `.update`를 올려요(흐름 1~2). 거절되면 이유(`bad_signature`, `not_newer` 등)를 한국어로 보여 주고, 이미 올라온 패키지는 그대로예요.
+* "파일 고르기"로 `.update`를 올려요(흐름 1~2). 거절되면 이유(`bad_signature`, `not_newer` 등)를 한국어로, 그 아래에 서버가 준 상세 메시지를 그대로 보여 주고, 이미 올라온 패키지는 그대로예요.
 * 올라온 패키지의 바뀌는 버전, 설치할 파일, 새 마이그레이션, 릴리스 노트, 실행 중인 작업 수를 보여 줘요. "지금" 또는 "시각 정하기"를
   고르고 내 비밀번호를 넣어 적용하거나 예약해요. 실행 중인 작업이 있으면 "지금" 적용 버튼이 잠겨요. "패키지 지우기"·"예약 취소"는 `update.cancel`이에요.
 * 적용하면 화면이 "적용하는 중"으로 바뀌고, 3초마다 `update.status`를 물어봐요. 서버가 다시 시작하는 동안 연결이 끊기면 다시 붙자마자
@@ -2802,6 +2823,6 @@ update:
 * 단위 시험(`src/update/`): `SHA256SUMS` 읽기, 서명 확인, 버전 비교, 설치 방식별 파일 고르기.
 * `tests/update.rs`: 맞는 패키지는 열리고, 다른 키로 서명한 것·다른 OS·서명 뒤 바뀐 파일은 거절해요. 검증 뒤 staged 파일을 바꾸면
   다시 열 때 거절해요. REST는 `update.remote`가 꺼져 있으면 503, 토큰은 403, 낮은 버전과 깨진 파일은 400이고 거절된 업로드가
-  이미 올라온 패키지를 지우지 않아요. Unix에서는 압축 파일 설치의 교체와 되돌리기, 버전이 맞지 않는 새 바이너리를 설치하지 않는 것을 확인해요.
+  이미 올라온 패키지를 지우지 않아요. 폴더를 만들지 못하면 500과 이유를 주고, 도우미가 가져가지 않은 요청은 실패로 끝나요. Unix에서는 압축 파일 설치의 교체와 되돌리기, 버전이 맞지 않는 새 바이너리를 설치하지 않는 것을 확인해요.
   시험은 디버그 빌드에서만 읽는 환경 변수 `GOATGAN_UPDATE_TEST_KEYS`로 시험용 공개키를 더해요.
 * 손으로 하는 시험: systemd 컨테이너에서 tar.gz·deb·rpm 설치본을, 관리자 권한 Windows에서 zip·msi 설치본을 원격 업데이트로 올리고 되돌려 봐요.

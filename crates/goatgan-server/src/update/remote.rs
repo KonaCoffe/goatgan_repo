@@ -9,7 +9,9 @@
 //! ├─ schedule.json      an apply set for later
 //! ├─ request.json       the apply the helper is to do now
 //! ├─ result.json        the helper's outcome, until the server reports it
-//! └─ last-result.json   the outcome reported last
+//! ├─ last-result.json   the outcome reported last
+//! ├─ helper.log         what the helper printed (Windows; journald has it on Linux)
+//! └─ msiexec.log        the installer's log (MSI installs)
 //! ```
 
 use std::io::Write;
@@ -48,6 +50,12 @@ impl Dirs {
     }
     pub fn last_result(&self) -> PathBuf {
         self.root.join("last-result.json")
+    }
+    pub fn helper_log(&self) -> PathBuf {
+        self.root.join("helper.log")
+    }
+    pub fn msi_log(&self) -> PathBuf {
+        self.root.join("msiexec.log")
     }
 }
 
@@ -104,6 +112,29 @@ pub fn write_json<T: Serialize>(p: &Path, v: &T) -> anyhow::Result<()> {
     drop(f);
     std::fs::rename(&tmp, p)?;
     Ok(())
+}
+
+/// The last `max` characters of a log, if it has any text.
+pub fn log_tail(p: &Path, max: usize) -> Option<String> {
+    let text = crate::logs::read(p)?;
+    let text = text.trim();
+    let skip = text.chars().count().saturating_sub(max);
+    (!text.is_empty()).then(|| text.chars().skip(skip).collect())
+}
+
+/// Why an installer run failed: the lines of its log up to the first action
+/// that returned 3 (failed), which is where msiexec names the cause.
+pub fn msi_failure(p: &Path) -> Option<String> {
+    let text = crate::logs::read(p)?;
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let end = lines
+        .iter()
+        // msiexec writes this line in the language of Windows; without a match
+        // the end of the log is shown.
+        .position(|l| l.contains("Return value 3") || l.contains("반환 값 3"))
+        .map_or(lines.len(), |i| i + 1);
+    let from = end.saturating_sub(8);
+    (end > 0).then(|| lines[from..end].join("\n"))
 }
 
 /// The one package in `staged/`, if any.
