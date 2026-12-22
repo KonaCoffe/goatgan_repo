@@ -81,7 +81,7 @@ i18n:
 #   docs: false                 # true: GET /api/docs shows it
 # Self-update (docs/architecture.md 14): `goatgan update`, and uploads through the admin API.
 # update:
-#   source: https://github.com/KonnaCoffe/goatgan_repo/releases   # or an internal raw repository
+#   source: https://github.com/KonaCoffe/goatgan_repo/releases   # or an internal raw repository
 #   check: false                # look for a new release once a day (not when offline)
 #   remote: false               # let admins upload and apply update packages
 repositories:           # created at startup when absent (a deleted one comes back)

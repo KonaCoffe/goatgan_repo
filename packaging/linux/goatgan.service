@@ -1,7 +1,7 @@
 # Installed by the goatgan package. Override with `systemctl edit goatgan`.
 [Unit]
 Description=Goatgan Repo artifact repository (Maven, npm, NuGet proxy and hosting)
-Documentation=https://github.com/KonnaCoffe/goatgan_repo
+Documentation=https://github.com/KonaCoffe/goatgan_repo
 After=network-online.target
 Wants=network-online.target
 

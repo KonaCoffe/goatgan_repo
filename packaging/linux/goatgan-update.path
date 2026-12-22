@@ -2,7 +2,7 @@
 #   systemctl enable --now goatgan-update.path
 [Unit]
 Description=Goatgan Repo update requests from the console
-Documentation=https://github.com/KonnaCoffe/goatgan_repo
+Documentation=https://github.com/KonaCoffe/goatgan_repo
 
 [Path]
 PathChanged=/var/lib/goatgan/update/request.json
