@@ -332,6 +332,90 @@ async fn uploads_are_checked_and_staged() {
     assert_eq!(v["staged"], Value::Null);
 }
 
+/// The administrator sees why the server could not keep a package, not just
+/// "internal error".
+#[tokio::test]
+async fn a_failed_upload_names_its_cause() {
+    let e = setup(true).await;
+    let pkg = good_package(e.dir.path(), "99.0.0");
+    let root = e.dir.path().join("data").join("update");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("staged"), b"a file where the folder goes").unwrap();
+    let (s, v) = e.upload(&admin(), &pkg).await;
+    assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR, "{v}");
+    let msg = v["error"].as_str().unwrap();
+    assert!(msg.starts_with("create the package folder: "), "{msg}");
+    assert!(msg.contains("os error"), "{msg}");
+
+    std::fs::remove_file(root.join("staged")).unwrap();
+    for _ in 0..2 {
+        let (s, v) = e.upload(&admin(), &pkg).await;
+        assert_eq!(s, StatusCode::CREATED, "the same version again: {v}");
+    }
+}
+
+/// A helper that never started leaves its request; it ends as a failure with
+/// what the helper printed, and the next upload goes through.
+#[tokio::test]
+async fn a_request_no_helper_took_ends_as_a_failure() {
+    use goatgan_server::update::remote::{self, Dirs, Request};
+
+    let e = setup(true).await;
+    let d = Dirs::new(&e.dir.path().join("data"));
+    let cfg: Config = serde_yaml::from_str(&format!(
+        "data: {{ dir: '{}' }}\nnetwork: {{ mode: offline }}\n",
+        e.dir.path().join("data").display()
+    ))
+    .unwrap();
+    let svc = goatgan_server::build(&cfg).await.unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let mut req = Request {
+        version: "99.0.0".into(),
+        requested_by: "admin".into(),
+        at: now,
+        not_before: None,
+        db_backed_up: false,
+    };
+    remote::write_json(&d.request(), &req).unwrap();
+    goatgan_server::ops::update::report_outcome(&svc).await;
+    assert!(
+        d.request().exists(),
+        "a helper may still take a new request"
+    );
+
+    req.at = now - 600;
+    remote::write_json(&d.request(), &req).unwrap();
+    std::fs::write(d.helper_log(), "error: no such option").unwrap();
+    goatgan_server::ops::update::report_outcome(&svc).await;
+    assert!(!d.request().exists());
+    let (_, st) = e.send("GET", "/api/admin/update", &admin(), vec![]).await;
+    assert_eq!(st["last"]["ok"], json!(false), "{st}");
+    let msg = st["last"]["message"].as_str().unwrap();
+    assert!(msg.contains("error: no such option"), "{msg}");
+    let pkg = good_package(e.dir.path(), "99.0.0");
+    let (s, v) = e.upload(&admin(), &pkg).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+}
+
+#[test]
+fn msi_log_names_the_failed_action() {
+    use goatgan_server::update::remote::msi_failure;
+
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("msiexec.log");
+    let text = "start\r\nError 1920. Service failed to start.\r\n\
+                Action ended 9:00:00: StartServices. Return value 3.\r\nrollback\r\n";
+    let mut wide = vec![0xff, 0xfe];
+    wide.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    std::fs::write(&p, wide).unwrap();
+    let why = msi_failure(&p).unwrap();
+    assert!(why.contains("Error 1920"), "{why}");
+    assert!(!why.contains("rollback"), "{why}");
+}
+
 /// An archive install without a service: the binary is replaced after the
 /// new one reports its version, the database is copied, and rollback puts
 /// both back.

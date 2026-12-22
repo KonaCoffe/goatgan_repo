@@ -2286,7 +2286,7 @@ PAGES.audit = {
   },
 };
 /* 검색 칸은 입력할 때마다 목록을 다시 그려요. */
-document.addEventListener("input", (e) => { if (e.target.id === "d-audit_q") renderMain(); if (e.target.id?.startsWith("d-del_")) renderSide(); if (/^d-(tok_name|user_.*_pw|imp_dir|up_.*|bi_path|bx_date)$/.test(e.target.id || "") || /^d-cl_/.test(e.target.id || "")) renderSide(); });
+document.addEventListener("input", (e) => { if (e.target.id === "d-audit_q" || e.target.id === "d-logs_q") renderMain(); if (e.target.id?.startsWith("d-del_")) renderSide(); if (/^d-(tok_name|user_.*_pw|imp_dir|up_.*|bi_path|bx_date)$/.test(e.target.id || "") || /^d-cl_/.test(e.target.id || "")) renderSide(); });
 
 /* ---------- 네트워크와 설정 ---------- */
 PAGES.settings = {
@@ -2545,9 +2545,10 @@ function updateLastSection(st) {
   const who = o.requestedBy ? tr("{ago}, {user} 요청", { ago: fmtAgo(o.at), user: o.requestedBy }) : fmtAgo(o.at);
   return sec(tr("마지막 업데이트"), el("div", { class: o.ok ? "confirm info" : "confirm", style: "margin:0" },
     el("div", { style: "margin-bottom:6px" }, el("b", {}, head), " ", el("span", { class: "muted" }, who)),
-    o.ok ? null : el("p", { class: "mono", style: "margin:0 0 6px;font-size:12px;white-space:pre-wrap" }, o.message),
+    o.ok ? null : el("p", { class: "mono", style: "margin:0 0 6px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere" }, o.message),
     o.ok ? null : el("p", { class: "note", style: "margin:0" }, o.rolledBack ? tr("서버는 이전 버전과 업데이트 전 DB로 돌아왔어요. 서버 로그와 위 메시지를 확인해 주세요.")
       : tr("자동으로 되돌리지 못했어요. 위 메시지대로 이전 패키지를 설치하고 DB를 백업에서 복사해 주세요.")),
+    el("p", { style: "margin:6px 0 0" }, el("a", { href: "#/logs" }, tr("로그 보기"))),
     o.ok && S.bootVer && S.bootVer !== st.current ? el("div", { class: "inline", style: "margin-top:8px" },
       el("span", { class: "note", style: "margin:0" }, tr("콘솔 화면도 새 버전으로 바뀌었어요.")),
       el("button", { type: "button", class: "btn", onclick: () => location.reload() }, tr("새로 고침"))) : null));
@@ -2624,11 +2625,13 @@ function updateUploadSection(st) {
       el("div", { class: "progress" }, el("i", { style: `width:${(up.p * 100).toFixed(1)}%` })))
       : el("div", { class: "inline" }, pick, el("button", { type: "button", class: "btn", "data-mut": "", disabled: !st.remote, onclick: () => pick.click() }, icon("in", "width:14px;height:14px"), tr("파일 고르기"))),
     S.ui.updUpErr ? el("p", { class: "err" }, S.ui.updUpErr) : null,
+    S.ui.updUpErr && S.ui.updUpDetail ? el("p", { class: "mono", style: "margin:0 0 6px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere" }, S.ui.updUpDetail) : null,
+    S.ui.updUpErr ? el("p", { style: "margin:0" }, el("a", { href: "#/logs" }, tr("서버 로그 보기"))) : null,
     st.remote ? null : el("p", { class: "note" }, tr("원격 업데이트가 꺼져 있어서 올릴 수 없어요.")));
 }
 
 async function uploadUpdate(file) {
-  S.ui.updUp = { name: file.name, p: 0 }; S.ui.updUpErr = null; render();
+  S.ui.updUp = { name: file.name, p: 0 }; S.ui.updUpErr = null; S.ui.updUpDetail = ""; render();
   try {
     await xhrSend("PUT", `/api/admin/update/packages/${encodeURIComponent(file.name)}`, file, (p) => { S.ui.updUp = { name: file.name, p }; renderMain(); });
     toast(tr("패키지를 확인하고 보관했어요."));
@@ -2638,13 +2641,14 @@ async function uploadUpdate(file) {
     S.ui.updUp = null;
     if (!e) return render();
     let msg = UPDATE_UPLOAD_ERR[e.status] ? tr(UPDATE_UPLOAD_ERR[e.status]) : e.message;
+    let detail = "";
+    try { detail = JSON.parse(e.text).error || ""; } catch {}
     if (e.status === 400) {
-      let err = "";
-      try { err = JSON.parse(e.text).error || ""; } catch {}
-      const code = err.split(":", 1)[0];
-      msg = UPDATE_REFUSED[code] ? tr(UPDATE_REFUSED[code]) : tr("올린 파일을 받지 않았어요: {reason}", { reason: err });
+      const code = detail.split(":", 1)[0];
+      msg = UPDATE_REFUSED[code] ? tr(UPDATE_REFUSED[code]) : tr("올린 파일을 받지 않았어요.");
     }
     S.ui.updUpErr = msg;
+    S.ui.updUpDetail = detail;
     render();
   }
 }
@@ -2666,9 +2670,73 @@ function updateHowSection(st) {
 }
 
 /* =======================================================================
+ * 로그 (architecture.md 10.6). 서버가 가진 로그 목록과 고른 로그의 끝부분을 보여 주고, 전체는 파일로 내려받아요.
+ * ======================================================================= */
+const LOG_KIND = { recent: "서버, 시작한 뒤 최근 기록", helper: "업데이트 도우미", installer: "Windows 설치 프로그램" };
+const logLabel = (l) => l.kind === "server" ? tr("서버 {date}", { date: l.name.replace(/^goatgan\.log\.?/, "") || l.name }) : tr(LOG_KIND[l.kind] || l.name);
+/* 줄마다 경고인지 오류인지 봐요. 시각으로 시작하지 않는 줄은 앞 기록에 이어지는 줄이에요. */
+function logLines(text, level, q) {
+  let cur = "";
+  const out = [];
+  for (const line of text.replace(/\r/g, "").split("\n")) {
+    const m = /^\d{4}-\d\d-\d\dT\S+\s+(TRACE|DEBUG|INFO|WARN|ERROR)\b/.exec(line);
+    if (m) cur = m[1];
+    if (!line || (level === "bad" && cur !== "WARN" && cur !== "ERROR") || (q && !line.toLowerCase().includes(q))) continue;
+    out.push([line, cur]);
+  }
+  return out;
+}
+async function loadLogs() {
+  const ui = S.ui;
+  if (ui.logBusy) return;
+  ui.logBusy = true; ui.logErr = null;
+  const fail = (r) => { if (r.status === 401) signedOut("expired"); ui.logErr = r.status === 403 ? tr("관리자만 로그를 볼 수 있어요.") : tr("로그를 받지 못했어요. 서버 응답 {status}", { status: r.status }); };
+  const r = await api("GET", "/api/admin/logs");
+  if (r.status !== 200) fail(r);
+  else {
+    ui.logs = r.data.logs;
+    const pick = ui.logs.find((l) => l.name === S.route.id) || ui.logs[0];
+    if (pick) {
+      const t = await api("GET", `/api/admin/logs/${encodeURIComponent(pick.name)}`);
+      if (t.status === 200) ui.log = t.data; else fail(t);
+    }
+  }
+  ui.logBusy = false; ui.logDone = true;
+  if (S.ui !== ui || S.route.page !== "logs") return;
+  renderMain();
+  /* 새 기록은 아래에 쌓여요. */
+  const box = document.querySelector("#main .scroll"); if (box) box.scrollTop = box.scrollHeight;
+}
+PAGES.logs = {
+  main() {
+    if (S.signedIn && !S.ui.logDone && !S.ui.logBusy) loadLogs();
+    const { logs = [], log, logErr } = S.ui;
+    const info = logs.find((l) => l.name === log?.name);
+    const leveled = info?.kind === "server" || info?.kind === "recent";
+    const level = S.ui.logLevel || "all";
+    const lines = log ? logLines(log.text, leveled ? level : "all", draft("logs.q").trim().toLowerCase()) : [];
+    const color = { ERROR: "color:var(--bad)", WARN: "color:var(--warn)" };
+    const top = bar(tr("로그"),
+      logs.length ? el("select", { class: "in", style: "width:auto;max-width:240px", "aria-label": tr("로그 고르기"), onchange: (e) => go(`#/logs/${encodeURIComponent(e.target.value)}`) },
+        logs.map((l) => el("option", { value: l.name, selected: l.name === log?.name ? "" : null }, `${logLabel(l)} (${fmtBytes(l.size)})`))) : null,
+      ...(leveled ? chipFilter([["all", tr("전체")], ["bad", tr("경고와 오류")]], level, (k) => { S.ui.logLevel = k; renderMain(); }) : []),
+      el("span", { class: "end audit-q" }, input("logs.q", { placeholder: tr("로그에서 찾기") })),
+      el("button", { type: "button", class: "btn", disabled: !!S.ui.logBusy, onclick: loadLogs }, tr("새로 고침")),
+      log ? el("a", { class: "btn", href: `/api/admin/logs/${encodeURIComponent(log.name)}?download=true`, download: "" }, tr("내려받기")) : null);
+    top.classList.add("bar-wrap");
+    return [top, scroll(
+      logErr ? el("p", { class: "err", style: "margin:16px" }, logErr) : null,
+      log?.truncated ? el("p", { class: "note", style: "margin:12px 16px 0" }, tr("로그가 길어서 끝부분만 보여 줘요. 전체는 내려받아서 봐 주세요.")) : null,
+      lines.length ? el("pre", { class: "snip log" }, lines.map(([t, l]) => el("span", { style: color[l] }, t + "\n")))
+        : logErr ? null : el("div", { class: "empty" }, S.ui.logDone ? tr("맞는 로그가 없어요.") : tr("불러오는 중…")))];
+  },
+  side: null,
+};
+
+/* =======================================================================
  * 5. 찾기 창 (⌘K)
  * ======================================================================= */
-const MENUS = [["overview", "개요"], ["live", "실시간 요청"], ["repos", "저장소"], ["imports", "파일 등록"], ["bundles", "망분리 번들"], ["users", "사용자"], ["tokens", "토큰"], ["audit", "감사 기록"], ["settings", "네트워크와 설정"], ["update", "업데이트"]];
+const MENUS = [["overview", "개요"], ["live", "실시간 요청"], ["repos", "저장소"], ["imports", "파일 등록"], ["bundles", "망분리 번들"], ["users", "사용자"], ["tokens", "토큰"], ["audit", "감사 기록"], ["settings", "네트워크와 설정"], ["update", "업데이트"], ["logs", "로그"]];
 let palSel = 0;
 function palItems() {
   const q = $("palInput").value.trim().toLowerCase();
