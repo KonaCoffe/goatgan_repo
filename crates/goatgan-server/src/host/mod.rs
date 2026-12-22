@@ -294,10 +294,7 @@ pub fn init_logging(
                 .with_ansi(false)
                 .with_writer(|| crate::logs::Recent);
             let registry = tracing_subscriber::registry().with(filter()).with(fmt);
-            registry
-                .with(recent)
-                .with(telemetry.layer())
-                .try_init()?;
+            registry.with(recent).with(telemetry.layer()).try_init()?;
             None
         }
         Some(dir) => {
@@ -367,21 +364,44 @@ pub async fn serve(
 ) -> anyhow::Result<()> {
     // `goatgan bundle` refuses to open the data directory while this is held.
     let _lock = crate::bundle::DataLock::acquire(&cfg.data.dir)?;
+    if let Some(t) = &cfg.server.tls {
+        t.check(&cfg.server.listen).map_err(anyhow::Error::msg)?;
+    }
+    let svc = crate::build(cfg).await?;
     // A configured certificate that does not load stops the start.
     let tls = cfg
         .server
         .tls
         .as_ref()
-        .map(crate::tls::Tls::load)
+        .map(|t| crate::tls::Tls::load(t, &cfg.data.dir, &svc.endpoint.base_url()))
         .transpose()?
         .map(std::sync::Arc::new);
-    let svc = crate::build(cfg).await?;
     // `server.listen`, or what the console set in its place.
     let wanted = crate::endpoint::listen_addr(&svc.endpoint.get().listen);
     let listener = tokio::net::TcpListener::bind(&wanted)
         .await
         .map_err(|e| anyhow::anyhow!("cannot listen on {wanted}: {e}"))?;
     let addr = listener.local_addr()?.to_string();
+    // `server.tls.httpListen`: plain HTTP next to the HTTPS address.
+    let plain = match cfg
+        .server
+        .tls
+        .as_ref()
+        .and_then(|t| t.http_listen.as_deref())
+    {
+        Some(l) => {
+            let wanted = crate::endpoint::listen_addr(l);
+            let l = tokio::net::TcpListener::bind(&wanted)
+                .await
+                .map_err(|e| anyhow::anyhow!("cannot listen on {wanted}: {e}"))?;
+            Some(l)
+        }
+        None => None,
+    };
+    let http_addr = match &plain {
+        Some(l) => l.local_addr()?.to_string(),
+        None => String::new(),
+    };
     tokio::spawn(svc.net.clone().run(shutdown.clone()));
     tokio::spawn(crate::maintenance::run(svc.clone(), shutdown.clone()));
     crate::ops::update::report_outcome(&svc).await;
@@ -410,20 +430,27 @@ pub async fn serve(
     if let Some(t) = &tls {
         t.spawn_reloader(shutdown.clone());
     }
+    // Requests on the HTTPS listener say so, for the URLs in generated documents.
+    let tls_app = app.clone().layer(axum::Extension(crate::http::OverTls));
     // The console's new `listen` gets the same TLS as the first one.
     let serve_on = |listener: tokio::net::TcpListener, stop: CancellationToken| match &tls {
         Some(t) => match crate::tls::listen(listener, t, stop.clone()) {
-            Ok(l) => spawn_serve(l, app.clone(), stop),
+            Ok(l) => spawn_serve(l, tls_app.clone(), stop),
             Err(e) => tokio::spawn(async move { Err(e) }),
         },
         None => spawn_serve(listener, app.clone(), stop),
     };
     let mut stop = shutdown.child_token();
     let mut server = serve_on(listener, stop.clone());
+    // The HTTP address stays where the file put it; the console moves `listen` only.
+    let plain_app = app
+        .clone()
+        .layer(axum::Extension(crate::http::PlainNextToTls));
+    let mut plain = plain.map(|l| spawn_serve(l, plain_app, shutdown.child_token()));
     // The console changes `server.listen` by handing over a listener it bound.
     let (rebind, mut rebinds) = tokio::sync::mpsc::channel(1);
     svc.endpoint.set_rebinder(rebind);
-    tracing::info!(%addr, tls = tls.is_some(), base_url = %svc.endpoint.base_url(), repos = svc.repos().len(), "goatgan listening");
+    tracing::info!(%addr, tls = tls.is_some(), http = %http_addr, base_url = %svc.endpoint.base_url(), repos = svc.repos().len(), "goatgan listening");
     sup.ready(&addr);
 
     loop {
@@ -451,6 +478,10 @@ pub async fn serve(
                 res??;
                 anyhow::bail!("server stopped unexpectedly");
             }
+            res = async { plain.as_mut().expect("checked").await }, if plain.is_some() => {
+                res??;
+                anyhow::bail!("the HTTP listener stopped unexpectedly");
+            }
         }
     }
     tracing::info!(timeout = ?cfg.server.shutdown_timeout, "shutting down, draining in-flight requests");
@@ -458,15 +489,27 @@ pub async fn serve(
     console.draining();
     let deadline = tokio::time::Instant::now() + cfg.server.shutdown_timeout;
     let mut tick = tokio::time::interval(Duration::from_secs(1));
+    let abort: Vec<_> = std::iter::once(server.abort_handle())
+        .chain(plain.as_ref().map(|p| p.abort_handle()))
+        .collect();
+    // Both listeners drain at the same time; this waits for them in turn.
+    let drained = async {
+        let first = server.await;
+        if let Some(p) = plain {
+            p.await??;
+        }
+        first?
+    };
+    tokio::pin!(drained);
     loop {
         tokio::select! {
-            res = &mut server => {
-                res??;
+            res = &mut drained => {
+                res?;
                 break;
             }
             _ = tokio::time::sleep_until(deadline) => {
                 tracing::warn!("shutdown timeout reached, closing remaining connections");
-                server.abort();
+                abort.iter().for_each(|a| a.abort());
                 break;
             }
             _ = tick.tick() => {

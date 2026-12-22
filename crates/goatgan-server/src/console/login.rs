@@ -128,6 +128,26 @@ struct LoginBody {
 )]
 async fn login(State(st): State<AppState>, req: Request) -> Response {
     let (parts, body) = req.into_parts();
+    // On the HTTP address next to HTTPS the `Secure` cookie never comes back:
+    // say so instead of taking passwords that crossed the network in the clear.
+    // Browsers keep such a cookie for this machine's own names, so it may log in.
+    let this_machine = parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .is_some_and(|c| c.0.ip().to_canonical().is_loopback());
+    if parts
+        .extensions
+        .get::<crate::http::PlainNextToTls>()
+        .is_some()
+        && is_https(st.console.https(), &parts.headers)
+        && !this_machine
+    {
+        return error(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "open the console at the HTTPS address",
+        );
+    }
     // Behind trusted reverse proxies, the address they saw (server.trustedProxies).
     let from = st.console.client_addr.of(&parts.extensions, &parts.headers);
     let Ok(bytes) = axum::body::to_bytes(body, 64 * 1024).await else {

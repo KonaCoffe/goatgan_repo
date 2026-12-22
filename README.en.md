@@ -49,7 +49,7 @@ air gap as bundles, and keep building from what you have.
 | **Network modes** | `online` / `offline` / `auto`, switchable at runtime |
 | **Air-gap bundles** | Export and import repository content between disconnected networks |
 | **Auth** | Basic (password or token) and Bearer tokens, roles and scoped tokens, `npm login`, `docker login` |
-| **HTTPS** | Built-in TLS (`server.tls`) that picks up renewed certificate files without a restart, or a reverse proxy in front |
+| **HTTPS** | Built-in TLS (`server.tls`) that picks up renewed certificate files without a restart, a self-signed certificate the server issues when there are no files (`selfSigned`), an HTTP port next to HTTPS (`httpListen`), or a reverse proxy in front |
 | **Database** | SQLite by default; PostgreSQL, MySQL, MariaDB or SQL Server with `database.url`, and `goatgan db copy` to move between them |
 | **Storage** | sha256-addressed blobs with deduplication, local disk or S3-compatible, optional fsync; several named storages, chosen per repository (`storages`) |
 | **Browse** | Read-only `/browse/` pages for projects, versions and files, version badges, Markdown repository pages |

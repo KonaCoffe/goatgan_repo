@@ -1544,7 +1544,7 @@ goatgan-server/src/host/
     다른 주소로 연 콘솔이 붙어요. 로그인 쿠키나 1회용 티켓이 따로 있어서 DNS rebinding으로는 붙지 못해요.
   * 감사 기록 `server.endpoint`를 남기고 `service` 토픽으로 새 값을 알려요.
 * **내장 TLS** (`server.tls`, `src/tls.rs`): 설정하면 `listen` 포트가 HTTPS만 받아요. 같은 포트에서 평문을 함께 받지 않고,
-  HTTP→HTTPS 리다이렉트 포트도 열지 않아요. 리버스 프록시 뒤에 두는 구성도 그대로 돼요.
+  HTTP→HTTPS 리다이렉트도 하지 않아요. `server.tls`가 없으면 `listen` 포트가 평문 HTTP예요. 리버스 프록시 뒤에 두는 구성도 그대로 돼요.
 
   ```yaml
   server:
@@ -1552,7 +1552,36 @@ goatgan-server/src/host/
       cert: /etc/goatgan/tls/fullchain.pem   # PEM 인증서 체인 (서버 인증서가 먼저)
       key: /etc/goatgan/tls/privkey.pem      # PEM 개인키 (PKCS#8, PKCS#1 RSA, SEC1 EC)
       reloadCheck: 30s                       # 파일이 바뀌었는지 보는 주기 (기본 30s)
+      httpListen: ":8080"                    # 평문 HTTP를 함께 받는 주소 (기본: 열지 않음)
   ```
+
+  인증서 파일이 없으면 `cert`·`key` 대신 `selfSigned: true`를 써요. 둘 중 하나만 정해요.
+
+  ```yaml
+  server:
+    tls:
+      selfSigned: true                       # 서버가 인증서를 직접 발급
+  ```
+
+  * `cert`와 `key`는 함께 쓰고 `selfSigned`와는 함께 쓰지 않아요. 맞지 않으면 서버가 뜨지 않아요.
+  * **HTTP 주소** (`httpListen`): `listen`과 다른 포트에서 같은 라우터를 평문으로 받아요. 인증서를 믿게 할 수 없는 클라이언트를
+    위한 주소예요. 열지 못하면 서버가 뜨지 않아요. 콘솔의 주소 바꾸기는 `listen`만 옮기고 이 주소는 설정 파일 값 그대로예요.
+    * 응답 안의 주소(npm tarball, skill의 `mcp.json` 등)는 요청이 들어온 리스너의 스킴을 따라요. HTTPS 포트로 온 요청은 `https`,
+      HTTP 포트로 온 요청은 `http`예요. 신뢰하는 프록시의 `X-Forwarded-Proto`가 있으면 그 값이 앞서요.
+    * 콘솔은 HTTPS 주소로 열어요. `baseUrl`이 `https`라 로그인 쿠키에 `Secure`가 붙고, WebSocket도 HTTPS 페이지만 받아요.
+      이 주소로 온 콘솔 로그인(`POST /api/admin/login`)은 `403`이에요. 이 PC에서 `localhost`로 연 콘솔만 예외예요.
+    * 이 주소로 보낸 비밀번호와 토큰은 암호화되지 않아요. 믿는 망 안에서만 쓰고, `127.0.0.1:8080`이나 내부망 IP처럼 주소를 좁혀요.
+      방화벽 규칙(아래)은 `listen` 포트만 다루니 이 포트는 직접 열어요.
+  * **자체 서명** (`selfSigned`): 시작할 때 `data.dir/tls`에 `self-signed.pem`(인증서), `self-signed.key`(개인키, 소유자만 읽음),
+    `self-signed.txt`(이름과 끝나는 시각)를 만들고, 다음 시작부터 그대로 써요.
+    * 이름은 `localhost`, `127.0.0.1`, `::1`과 `baseUrl`의 호스트예요. ECDSA P-256이고 820일짜리예요(Apple 계열 클라이언트는
+      825일을 넘는 서버 인증서를 받지 않아요). CA가 아니고 서버 인증 용도로만 쓸 수 있어서, 신뢰 저장소에 넣어도 다른 이름의
+      인증서를 만들지 못해요.
+    * 파일이 없거나, `baseUrl`의 호스트가 이름에 없거나, 끝나기 30일 전이면 시작할 때 다시 발급해요. 다시 발급하면 클라이언트도
+      새 `self-signed.pem`을 받아야 해요. 콘솔에서 `baseUrl`을 바꿨으면 다음 시작에 반영돼요.
+    * 공인 인증서가 아니라서 클라이언트가 그냥은 믿지 않아요. `self-signed.pem`을 클라이언트의 신뢰 저장소에 넣거나(OS 저장소,
+      `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, Java truststore, Docker의 `certs.d`), 클라이언트의 인증서 확인을 끄거나,
+      `httpListen` 주소를 써요.
 
   * 시작할 때 두 파일을 읽고 키가 인증서와 짝인지 확인해요. 읽지 못하면 서버가 뜨지 않아요. 상대 경로는 설정 파일 폴더 기준이에요.
   * `reloadCheck`마다 두 파일의 수정 시각을 보고, 바뀌었으면 다시 읽어 바꿔 끼워요. 새 연결부터 새 인증서를 받아요. 읽지 못하거나
@@ -1565,7 +1594,8 @@ goatgan-server/src/host/
     127.0.0.1이 아니라서 이 요청만 인증서를 확인하지 않아요(이 PC로 가는 요청이고 비밀이 없어요).
   * Linux 서비스(8.3)는 `ProtectSystem=strict`라 `/etc` 아래 파일은 읽을 수 있지만, `ProtectHome=true`라 `/home` 아래는 보지 못해요.
     인증서는 `/etc/goatgan/tls`처럼 `/home` 밖에 둬요.
-  * 시험: `tests/tls.rs`(HTTPS 응답, 평문 요청 거절, 파일 교체 반영, 깨진 파일 무시, 콘솔의 주소 바꾸기 뒤 TLS, 짝이 맞지 않으면 시작 실패).
+  * 시험: `tests/tls.rs`(HTTPS 응답, 평문 요청 거절, 파일 교체 반영, 깨진 파일 무시, 콘솔의 주소 바꾸기 뒤 TLS, 짝이 맞지 않으면 시작 실패,
+    HTTP 주소 함께 열기, 자체 서명 발급·유지·재발급, 맞지 않는 설정이면 시작 실패).
 * **방화벽**: 다른 PC가 서버에 닿도록 OS 방화벽 규칙을 확인하고 더하거나 지워요(`host/firewall.rs`). 콘솔 설정 화면(명령
   `server.firewall`, `server.setFirewall`), `GET`·`PUT /api/admin/server/firewall`, `service install --open-firewall`이 같은 코드예요.
 

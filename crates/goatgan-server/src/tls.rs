@@ -5,6 +5,9 @@
 //! change; a pair that does not load (half-written, key and certificate that
 //! do not match) is logged and the current one stays.
 //!
+//! With `selfSigned` instead of files the server issues the pair itself
+//! ([`self_signed`]) and serves it the same way.
+//!
 //! [`listen`] wraps a bound TCP listener for `axum::serve`. Handshakes run in
 //! their own tasks, so a slow client does not hold up the others.
 
@@ -39,14 +42,20 @@ pub struct Tls {
 
 impl Tls {
     /// Reads the files. A server with `server.tls` does not start without them.
-    pub fn load(cfg: &TlsConfig) -> anyhow::Result<Self> {
+    /// With `selfSigned` they are the pair under `data_dir/tls`, issued here
+    /// for the host of `base_url` when it is missing or out of date.
+    pub fn load(cfg: &TlsConfig, data_dir: &Path, base_url: &str) -> anyhow::Result<Self> {
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let key = read_pair(&cfg.cert, &cfg.key, &provider)?;
+        let (cert, key) = match (&cfg.cert, &cfg.key) {
+            (Some(c), Some(k)) => (c.clone(), k.clone()),
+            _ => self_signed(&data_dir.join("tls"), base_url)?,
+        };
+        let pair = read_pair(&cert, &key, &provider)?;
         let resolver = Arc::new(Reloading {
-            current: RwLock::new(Arc::new(key)),
-            cert: cfg.cert.clone(),
-            key: cfg.key.clone(),
-            stamp: Mutex::new(stamp(&cfg.cert, &cfg.key)),
+            current: RwLock::new(Arc::new(pair)),
+            stamp: Mutex::new(stamp(&cert, &key)),
+            cert,
+            key,
             provider: provider.clone(),
         });
         let mut server = rustls::ServerConfig::builder_with_provider(provider)
@@ -164,6 +173,101 @@ fn read_pair(cert: &Path, key: &Path, provider: &CryptoProvider) -> anyhow::Resu
     Ok(ck)
 }
 
+/// The certificate of a `selfSigned` server, under `data.dir/tls`. Clients
+/// that should trust the server import this file.
+pub const SELF_SIGNED_CERT: &str = "self-signed.pem";
+const SELF_SIGNED_KEY: &str = "self-signed.key";
+/// The names the certificate was issued for and when it ends (Unix seconds).
+const SELF_SIGNED_INFO: &str = "self-signed.txt";
+/// Clients on Apple systems refuse server certificates that last more than 825 days.
+const SELF_SIGNED_DAYS: u64 = 820;
+/// A start this close to the end issues the next certificate.
+const SELF_SIGNED_RENEW_DAYS: u64 = 30;
+const DAY: u64 = 86_400;
+
+/// The certificate and key files of a `selfSigned` server in `dir`. They are
+/// issued when they are missing, when the host of `base_url` is not among the
+/// certificate's names, and in the certificate's last days. The certificate
+/// signs nothing else (it is no CA) and is for server authentication only.
+pub fn self_signed(dir: &Path, base_url: &str) -> anyhow::Result<(PathBuf, PathBuf)> {
+    let (cert, key, info) = (
+        dir.join(SELF_SIGNED_CERT),
+        dir.join(SELF_SIGNED_KEY),
+        dir.join(SELF_SIGNED_INFO),
+    );
+    let mut names = vec!["localhost".to_string(), "127.0.0.1".into(), "::1".into()];
+    let host = reqwest::Url::parse(base_url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.trim_matches(['[', ']']).to_string()));
+    if let Some(h) = host.filter(|h| !names.contains(h)) {
+        names.push(h);
+    }
+    let secs = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let today = secs / DAY;
+    let listed = names.join("\n");
+    let kept = std::fs::read_to_string(&info).unwrap_or_default();
+    let current = kept.rsplit_once("\nuntil ").is_some_and(|(n, until)| {
+        n == listed
+            && until
+                .trim()
+                .parse::<u64>()
+                .is_ok_and(|u| u > secs + SELF_SIGNED_RENEW_DAYS * DAY)
+    });
+    if current && cert.is_file() && key.is_file() {
+        return Ok((cert, key));
+    }
+
+    let until = (today + SELF_SIGNED_DAYS) * DAY;
+    let date = |days: u64| {
+        let (y, m, d) = civil(days);
+        rcgen::date_time_ymd(y, m, d)
+    };
+    let mut params =
+        rcgen::CertificateParams::new(names.clone()).context("self-signed certificate names")?;
+    params.distinguished_name = rcgen::DistinguishedName::new();
+    params
+        .distinguished_name
+        .push(rcgen::DnType::CommonName, names.last().unwrap().as_str());
+    params
+        .distinguished_name
+        .push(rcgen::DnType::OrganizationName, "Goatgan Repo");
+    params.not_before = date(today);
+    params.not_after = date(today + SELF_SIGNED_DAYS);
+    params.is_ca = rcgen::IsCa::ExplicitNoCa;
+    params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+    params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    let pair = rcgen::KeyPair::generate().context("self-signed key")?;
+    let issued = params
+        .self_signed(&pair)
+        .context("self-signed certificate")?;
+    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    // A new file, so it is private from the start whatever was there before.
+    let _ = std::fs::remove_file(&key);
+    crate::host::write_private(&key, &pair.serialize_pem())?;
+    std::fs::write(&cert, issued.pem()).with_context(|| format!("write {}", cert.display()))?;
+    std::fs::write(&info, format!("{listed}\nuntil {until}\n"))
+        .with_context(|| format!("write {}", info.display()))?;
+    tracing::info!(cert = %cert.display(), names = names.join(", "), days = SELF_SIGNED_DAYS, "issued a self-signed TLS certificate");
+    Ok((cert, key))
+}
+
+/// Year, month and day of the day `days` after 1970-01-01.
+fn civil(days: u64) -> (i32, u8, u8) {
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year as i32, month as u8, day as u8)
+}
+
 /// A TCP listener whose connections arrive after the TLS handshake.
 pub struct TlsListener {
     rx: mpsc::Receiver<(TlsStream<TcpStream>, SocketAddr)>,
@@ -219,5 +323,16 @@ impl axum::serve::Listener for TlsListener {
 
     fn local_addr(&self) -> io::Result<Self::Addr> {
         Ok(self.local)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn civil_dates() {
+        assert_eq!(super::civil(0), (1970, 1, 1));
+        assert_eq!(super::civil(59), (1970, 3, 1));
+        assert_eq!(super::civil(19_782), (2024, 2, 29));
+        assert_eq!(super::civil(20_809), (2026, 12, 22));
     }
 }

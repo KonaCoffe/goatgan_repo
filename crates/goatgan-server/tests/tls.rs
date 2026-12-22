@@ -180,3 +180,147 @@ async fn a_bad_pair_stops_the_start() {
         "{err:#}"
     );
 }
+
+/// Starts the server and returns its stop token, its task and the port of `listen`.
+async fn start(
+    cfg: &Config,
+) -> (
+    CancellationToken,
+    tokio::task::JoinHandle<anyhow::Result<()>>,
+    u16,
+) {
+    let ready = std::sync::Arc::new(Ready::default());
+    let stop = CancellationToken::new();
+    let server = {
+        let (ready, stop, cfg) = (ready.clone(), stop.clone(), cfg.clone());
+        tokio::spawn(async move { host::serve(&cfg, stop, ready.as_ref()).await })
+    };
+    for _ in 0..200 {
+        if let Some(addr) = ready.0.lock().unwrap().clone() {
+            return (stop, server, port(&addr));
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("server not ready: {:?}", server.await);
+}
+
+fn free_port() -> u16 {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    l.local_addr().unwrap().port()
+}
+
+#[tokio::test]
+async fn http_next_to_https() {
+    let dir = tempfile::tempdir().unwrap();
+    let pem = write_cert(dir.path());
+    let http = free_port();
+    let yaml = format!(
+        "server: {{ listen: \"127.0.0.1:0\", tls: {{ cert: '{}', key: '{}', httpListen: \"127.0.0.1:{http}\" }} }}\n\
+         data: {{ dir: '{}' }}\nnetwork: {{ mode: offline }}\n",
+        dir.path().join("cert.pem").display(),
+        dir.path().join("key.pem").display(),
+        dir.path().join("data").display()
+    );
+    let cfg: Config = serde_yaml::from_str(&yaml).unwrap();
+    let (stop, server, p) = start(&cfg).await;
+
+    assert_eq!(health(&client(&pem), p).await.unwrap(), "ok");
+    let plain = reqwest::Client::new();
+    let r = plain
+        .get(format!("http://127.0.0.1:{http}/health"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    // The HTTPS port still refuses plain requests.
+    assert!(plain
+        .get(format!("http://127.0.0.1:{p}/health"))
+        .timeout(Duration::from_secs(3))
+        .send()
+        .await
+        .is_err());
+
+    stop.cancel();
+    server.await.unwrap().unwrap();
+    // Both ports are closed.
+    assert!(plain
+        .get(format!("http://127.0.0.1:{http}/health"))
+        .timeout(Duration::from_secs(3))
+        .send()
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn self_signed_is_issued_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let yaml = format!(
+        "server: {{ listen: \"127.0.0.1:0\", tls: {{ selfSigned: true }} }}\n\
+         data: {{ dir: '{}' }}\nnetwork: {{ mode: offline }}\n",
+        dir.path().join("data").display()
+    );
+    let cfg: Config = serde_yaml::from_str(&yaml).unwrap();
+    let issued = dir.path().join("data/tls/self-signed.pem");
+
+    let (stop, server, p) = start(&cfg).await;
+    let first = std::fs::read_to_string(&issued).unwrap();
+    // A client that trusts the issued certificate reaches the server by name.
+    assert_eq!(health(&client(&first), p).await.unwrap(), "ok");
+    stop.cancel();
+    server.await.unwrap().unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let key = std::fs::metadata(dir.path().join("data/tls/self-signed.key")).unwrap();
+        assert_eq!(key.permissions().mode() & 0o777, 0o600);
+    }
+
+    // The next start serves the same certificate.
+    let (stop, server, p) = start(&cfg).await;
+    assert_eq!(std::fs::read_to_string(&issued).unwrap(), first);
+    assert_eq!(health(&client(&first), p).await.unwrap(), "ok");
+    stop.cancel();
+    server.await.unwrap().unwrap();
+
+    // Another host in the base URL: a new certificate that names it.
+    let tls = dir.path().join("data/tls");
+    goatgan_server::tls::self_signed(&tls, "https://repo.example.com:8443").unwrap();
+    let second = std::fs::read_to_string(&issued).unwrap();
+    assert_ne!(second, first);
+    assert!(std::fs::read_to_string(tls.join("self-signed.txt"))
+        .unwrap()
+        .contains("repo.example.com"));
+    goatgan_server::tls::self_signed(&tls, "https://repo.example.com:8443").unwrap();
+    assert_eq!(std::fs::read_to_string(&issued).unwrap(), second);
+}
+
+#[tokio::test]
+async fn settings_that_do_not_fit_stop_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    for (tls, want) in [
+        ("{}", "set cert and key, or selfSigned: true"),
+        ("{ cert: a.pem }", "cert and key go together"),
+        (
+            "{ cert: a.pem, key: a.key, selfSigned: true }",
+            "selfSigned does not go with cert and key",
+        ),
+        (
+            "{ selfSigned: true, httpListen: \":8081\" }",
+            "another port than server.listen",
+        ),
+        (
+            "{ selfSigned: true, httpListen: \"8080\" }",
+            "server.tls.httpListen",
+        ),
+    ] {
+        let yaml = format!(
+            "server: {{ listen: \":8081\", tls: {tls} }}\ndata: {{ dir: '{}' }}\n",
+            dir.path().join("data").display()
+        );
+        let cfg: Config = serde_yaml::from_str(&yaml).unwrap();
+        let err = host::serve(&cfg, CancellationToken::new(), &Ready::default())
+            .await
+            .unwrap_err();
+        assert!(format!("{err:#}").contains(want), "{tls}: {err:#}");
+    }
+}

@@ -8,6 +8,9 @@ server:
   #   cert: tls/fullchain.pem   # PEM chain, server certificate first
   #   key: tls/privkey.pem      # PEM key; both files are read again when they change
   #   reloadCheck: 30s
+  #   httpListen: ":8080"       # plain HTTP on a second port next to HTTPS (default: none)
+  # tls:
+  #   selfSigned: true          # no files: the server issues data/tls/self-signed.pem itself
 data:
   dir: "./data"
 # database:             # metadata; SQLite in data.dir when not set (docs/architecture.md 7.3)

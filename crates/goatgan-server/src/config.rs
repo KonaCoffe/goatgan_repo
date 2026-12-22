@@ -87,19 +87,51 @@ pub struct ServerConfig {
 }
 
 /// `server.tls`: the certificate chain and key in PEM files, read again when
-/// they change.
+/// they change, or `selfSigned` for a certificate the server issues itself.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TlsConfig {
-    pub cert: PathBuf,
-    pub key: PathBuf,
+    pub cert: Option<PathBuf>,
+    pub key: Option<PathBuf>,
+    /// No `cert` and `key`: the server issues its own certificate and keeps
+    /// it under `data.dir/tls` ([`crate::tls::self_signed`]).
+    #[serde(default)]
+    pub self_signed: bool,
     /// How often the files are checked for changes.
     #[serde(default = "default_reload_check", deserialize_with = "duration")]
     pub reload_check: Duration,
+    /// A second address that answers plain HTTP next to the HTTPS one.
+    #[serde(default)]
+    pub http_listen: Option<String>,
 }
 
 fn default_reload_check() -> Duration {
     Duration::from_secs(30)
+}
+
+impl TlsConfig {
+    /// `cert` and `key` together, or `selfSigned` alone; `httpListen` is an
+    /// address on another port than `listen`.
+    pub fn check(&self, listen: &str) -> Result<(), String> {
+        match (&self.cert, &self.key, self.self_signed) {
+            (Some(_), Some(_), false) | (None, None, true) => {}
+            (None, None, false) => {
+                return Err("server.tls: set cert and key, or selfSigned: true".into())
+            }
+            (Some(_), Some(_), true) => {
+                return Err("server.tls: selfSigned does not go with cert and key".into())
+            }
+            _ => return Err("server.tls: cert and key go together".into()),
+        }
+        if let Some(h) = &self.http_listen {
+            goatgan_settings::check_listen(h)
+                .map_err(|e| e.replacen("listen", "server.tls.httpListen", 1))?;
+            if h.rsplit(':').next() == listen.rsplit(':').next() {
+                return Err("server.tls.httpListen: use another port than server.listen".into());
+            }
+        }
+        Ok(())
+    }
 }
 
 impl ServerConfig {
@@ -525,7 +557,9 @@ impl NpmSettings {
         }
         let d = goatgan_rules::parse_duration(t).map_err(|e| format!("npm.backdate: {e}"))?;
         if d > MAX_BACKDATE {
-            return Err(format!("npm.backdate {t:?} is longer than 87600h (ten years)"));
+            return Err(format!(
+                "npm.backdate {t:?} is longer than 87600h (ten years)"
+            ));
         }
         Ok(Some(d).filter(|d| !d.is_zero()))
     }
@@ -658,7 +692,7 @@ impl Config {
             self.data.dir = clean_join(base, &self.data.dir);
         }
         if let Some(t) = self.server.tls.as_mut() {
-            for p in [&mut t.cert, &mut t.key] {
+            for p in [&mut t.cert, &mut t.key].into_iter().flatten() {
                 if p.is_relative() {
                     *p = clean_join(base, p);
                 }

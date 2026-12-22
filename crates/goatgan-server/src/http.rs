@@ -382,9 +382,18 @@ fn request_path(repo: &crate::service::Repo, path: String) -> String {
     }
 }
 
+/// On requests that arrived on the server's own HTTPS listener (`server.tls`).
+#[derive(Debug, Clone, Copy)]
+pub struct OverTls;
+
+/// On requests that arrived on `server.tls.httpListen`, the plain address
+/// next to the HTTPS one.
+#[derive(Debug, Clone, Copy)]
+pub struct PlainNextToTls;
+
 /// The externally visible origin of a request, for URLs in generated documents.
-/// The `X-Forwarded-*` headers count only from a trusted proxy
-/// (see docs/architecture.md, 11.7).
+/// The scheme is the listener's. The `X-Forwarded-*` headers count only from a
+/// trusted proxy (see docs/architecture.md, 11.7).
 pub(crate) fn request_base(ext: &axum::http::Extensions, headers: &HeaderMap) -> String {
     let first = |name: &str| {
         headers
@@ -397,7 +406,10 @@ pub(crate) fn request_base(ext: &axum::http::Extensions, headers: &HeaderMap) ->
     let forwarded = |name: &str| first(name).filter(|_| proxied);
     let scheme = forwarded("x-forwarded-proto")
         .filter(|s| s == "http" || s == "https")
-        .unwrap_or_else(|| "http".into());
+        .unwrap_or_else(|| {
+            let tls = ext.get::<OverTls>().is_some();
+            if tls { "https" } else { "http" }.into()
+        });
     let host = forwarded("x-forwarded-host")
         .or_else(|| first(header::HOST.as_str()))
         .unwrap_or_else(|| "localhost".into());
